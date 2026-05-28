@@ -1,0 +1,500 @@
+[
+  {
+    "updatedAt": "2026-05-09T03:32:44.710Z",
+    "createdAt": "2026-04-21T21:32:04.185Z",
+    "id": "FFqrF75kVhEDEEpZ",
+    "name": "licitaciones-newsletter",
+    "description": "Envía la newsletter diaria de licitaciones y ahora tambien puede ejecutarse por webhook o desde otros workflows.",
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 7
+              }
+            ]
+          }
+        },
+        "id": "9d995799-eeb5-404e-a3bd-c833e403393e",
+        "name": "mensajito mañanero1",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          80,
+          496
+        ]
+      },
+      {
+        "parameters": {
+          "resource": "table",
+          "operation": "create",
+          "tableName": "licitaciones_pending",
+          "columns": {
+            "column": [
+              {
+                "name": "nro_licitacion"
+              },
+              {
+                "name": "nombre_licitacion"
+              },
+              {
+                "name": "convocante"
+              },
+              {
+                "name": "fecha_entrega_oferta"
+              },
+              {
+                "name": "first_seen_at"
+              },
+              {
+                "name": "reason"
+              },
+              {
+                "name": "matched_profile"
+              },
+              {
+                "name": "sent_at"
+              }
+            ]
+          },
+          "options": {
+            "createIfNotExists": true
+          }
+        },
+        "id": "b20c234d-a312-4c2d-a1c2-a6334c3d1a67",
+        "name": "Ensure Pending Table1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          320,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "licitaciones_pending"
+          },
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "sent_at",
+                "condition": "isEmpty"
+              },
+              {
+                "keyName": "sent_at"
+              }
+            ]
+          },
+          "returnAll": true
+        },
+        "id": "b31956e3-eabc-49af-a206-04b4718699ed",
+        "name": "Obtener pendientes1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          560,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const rows = $input\n  .all()\n  .map((item) => item.json)\n  .filter((row) => row.sent_at == null || row.sent_at === '');\nif (rows.length === 0) {\n  return [];\n}\n\nconst uniqueRows = Array.from(\n  rows.reduce((accumulator, row) => {\n    if (!accumulator.has(row.nro_licitacion)) {\n      accumulator.set(row.nro_licitacion, row);\n    }\n    return accumulator;\n  }, new Map()).values()\n);\n\nconst escapeHtml = (value) => String(value ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst buildLicitacionUrl = (nroLicitacion) => {\n  const id = String(nroLicitacion ?? '').trim();\n  return 'https://www.contrataciones.gov.py/buscador/general.html?filtro=' + encodeURIComponent(id) + '&page=';\n};\n\nconst lineBreak = String.fromCharCode(10);\nconst header = 'nro_licitacion; nombre_licitacion; convocante; fecha_entrega_oferta; enlace';\nconst bodyLines = uniqueRows.map((row) => {\n  const link = buildLicitacionUrl(row.nro_licitacion);\n  return [\n    row.nro_licitacion,\n    row.nombre_licitacion,\n    row.convocante,\n    row.fecha_entrega_oferta,\n    link,\n  ].map((value) => String(value ?? '')).join('; ');\n});\nconst htmlRows = uniqueRows.map((row) => {\n  const link = buildLicitacionUrl(row.nro_licitacion);\n  return [\n    '  <tr>',\n    '    <td style=\"padding:12px;border-bottom:1px solid #e2e8f0;\">' + escapeHtml(row.nro_licitacion) + '</td>',\n    '    <td style=\"padding:12px;border-bottom:1px solid #e2e8f0;\">' + escapeHtml(row.nombre_licitacion) + '</td>',\n    '    <td style=\"padding:12px;border-bottom:1px solid #e2e8f0;\">' + escapeHtml(row.convocante) + '</td>',\n    '    <td style=\"padding:12px;border-bottom:1px solid #e2e8f0;\">' + escapeHtml(row.fecha_entrega_oferta) + '</td>',\n    '    <td align=\"center\" style=\"padding:12px;border-bottom:1px solid #e2e8f0;\">',\n    '      <a href=\"' + escapeHtml(link) + '\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"Abrir licitacion ' + escapeHtml(row.nro_licitacion) + '\" style=\"display:inline-block;text-decoration:none;font-size:18px;line-height:1;color:#2563eb;\">&#128269;</a>',\n    '    </td>',\n    '  </tr>',\n  ].join(lineBreak);\n}).join('');\nconst dateStamp = new Date().toISOString().slice(0, 10);\nconst html = [\n  '<!DOCTYPE html>',\n  '<html lang=\"es\">',\n  '  <body style=\"margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;\">',\n  '    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #dbe4f0;border-radius:12px;overflow:hidden;\">',\n  '      <tr>',\n  '        <td style=\"padding:24px 28px;background:#0f172a;color:#ffffff;\">',\n  '          <h1 style=\"margin:0;font-size:22px;line-height:1.2;\">Licitaciones nuevas relevantes</h1>',\n  '          <p style=\"margin:8px 0 0;font-size:14px;opacity:0.88;\">Fecha: ' + escapeHtml(dateStamp) + ' | Cantidad: ' + uniqueRows.length + '</p>',\n  '        </td>',\n  '      </tr>',\n  '      <tr>',\n  '        <td style=\"padding:24px 28px;\">',\n  '          <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;font-size:14px;line-height:1.45;\">',\n  '            <thead>',\n  '              <tr>',\n  '                <th align=\"left\" style=\"padding:12px;border-bottom:2px solid #cbd5e1;background:#e2e8f0;\">nro_licitacion</th>',\n  '                <th align=\"left\" style=\"padding:12px;border-bottom:2px solid #cbd5e1;background:#e2e8f0;\">nombre_licitacion</th>',\n  '                <th align=\"left\" style=\"padding:12px;border-bottom:2px solid #cbd5e1;background:#e2e8f0;\">convocante</th>',\n  '                <th align=\"left\" style=\"padding:12px;border-bottom:2px solid #cbd5e1;background:#e2e8f0;\">fecha_entrega_oferta</th>',\n  '                <th align=\"center\" style=\"padding:12px;border-bottom:2px solid #cbd5e1;background:#e2e8f0;\">Ver</th>',\n  '              </tr>',\n  '            </thead>',\n  '            <tbody>' + htmlRows,\n  '            </tbody>',\n  '          </table>',\n  '        </td>',\n  '      </tr>',\n  '    </table>',\n  '  </body>',\n  '</html>',\n].join(lineBreak);\n\nreturn [\n  {\n    json: {\n      subject: 'Licitaciones nuevas relevantes - ' + dateStamp + ' (' + uniqueRows.length + ')',\n      text: [header, ...bodyLines].join(lineBreak),\n      html,\n      rows: uniqueRows,\n    },\n  },\n];"
+        },
+        "id": "bf0b03bb-a42f-4520-866f-f99782c1f26e",
+        "name": "Construir newsletter1",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "fromEmail": "JOAQINBA@GMAIL.COM",
+          "toEmail": "\tlicitaciones@comtel.com.py, ursina.escobar@comtel.com.py",
+          "subject": "={{ $json.subject }}",
+          "emailFormat": "both",
+          "text": "={{ $json.text }}",
+          "html": "={{ $json.html }}",
+          "options": {
+            "appendAttribution": false
+          }
+        },
+        "id": "a17ed2c9-f003-4d28-ab59-9a58ffadaea4",
+        "name": "Enviar newsletter1",
+        "type": "n8n-nodes-base.emailSend",
+        "typeVersion": 2.1,
+        "position": [
+          1040,
+          480
+        ],
+        "webhookId": "805e8635-ed40-4734-801a-033f32827fa8",
+        "credentials": {
+          "smtp": {
+            "id": "F0YJutSoRjV4CcgI",
+            "name": "SMTP account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const source = $('Construir newsletter1').first().json.rows ?? [];\nconst sentAt = new Date().toISOString();\n\nreturn source.map((row) => ({\n  json: {\n    nro_licitacion: row.nro_licitacion,\n    sent_at: sentAt,\n  },\n}));"
+        },
+        "id": "0935ccb3-edbc-41d7-9e0c-ad1e4cd041fc",
+        "name": "Preparar enviados1",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1280,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "update",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "licitaciones_pending"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "nro_licitacion",
+                "keyValue": "={{ $json.nro_licitacion }}"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "sent_at": "={{ $json.sent_at }}",
+              "analisis_score": 0
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "nro_licitacion",
+                "displayName": "nro_licitacion",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "nombre_licitacion",
+                "displayName": "nombre_licitacion",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "convocante",
+                "displayName": "convocante",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "fecha_entrega_oferta",
+                "displayName": "fecha_entrega_oferta",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "first_seen_at",
+                "displayName": "first_seen_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "reason",
+                "displayName": "reason",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "matched_profile",
+                "displayName": "matched_profile",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "sent_at",
+                "displayName": "sent_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "pliego_electronico",
+                "displayName": "pliego_electronico",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "boolean",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "pliego_url",
+                "displayName": "pliego_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "pliego_texto",
+                "displayName": "pliego_texto",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "analisis_sent_at",
+                "displayName": "analisis_sent_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "analisis_resultado",
+                "displayName": "analisis_resultado",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "analisis_score",
+                "displayName": "analisis_score",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "number",
+                "readOnly": false,
+                "removed": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "id": "5478f5bb-eb13-4d49-8012-29b0bc9ff11b",
+        "name": "Marcar enviados1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1520,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 15,
+                "triggerAtMinute": 15
+              }
+            ]
+          }
+        },
+        "id": "3313f092-b339-4d4e-88cc-376b4c06326c",
+        "name": "mensajito de la tarde1",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          80,
+          352
+        ]
+      }
+    ],
+    "connections": {
+      "mensajito mañanero1": {
+        "main": [
+          [
+            {
+              "node": "Ensure Pending Table1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ensure Pending Table1": {
+        "main": [
+          [
+            {
+              "node": "Obtener pendientes1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Obtener pendientes1": {
+        "main": [
+          [
+            {
+              "node": "Construir newsletter1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Construir newsletter1": {
+        "main": [
+          [
+            {
+              "node": "Enviar newsletter1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Enviar newsletter1": {
+        "main": [
+          [
+            {
+              "node": "Preparar enviados1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Preparar enviados1": {
+        "main": [
+          [
+            {
+              "node": "Marcar enviados1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "mensajito de la tarde1": {
+        "main": [
+          [
+            {
+              "node": "Ensure Pending Table1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate",
+      "availableInMCP": true,
+      "timeSavedMode": "fixed",
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": {
+      "node:Diario 08:00": {
+        "recurrenceRules": []
+      },
+      "node:Diario 07:00": {
+        "recurrenceRules": []
+      },
+      "node:mensajito mañanero": {
+        "recurrenceRules": []
+      },
+      "node:mensajito de la tarde": {
+        "recurrenceRules": []
+      },
+      "node:mensajito mañanero1": {
+        "recurrenceRules": []
+      },
+      "node:mensajito de la tarde1": {
+        "recurrenceRules": []
+      }
+    },
+    "meta": {
+      "aiBuilderAssisted": true
+    },
+    "pinData": {},
+    "versionId": "cf9e13ce-0a1f-4f31-8f4b-2bed004ea1f3",
+    "activeVersionId": "cf9e13ce-0a1f-4f31-8f4b-2bed004ea1f3",
+    "versionCounter": 87,
+    "triggerCount": 2,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-04-21T21:32:04.185Z",
+        "createdAt": "2026-04-21T21:32:04.185Z",
+        "role": "workflow:owner",
+        "workflowId": "FFqrF75kVhEDEEpZ",
+        "projectId": "RkJt0bvKoM7qiHZ9",
+        "project": {
+          "updatedAt": "2026-05-11T20:48:07.188Z",
+          "createdAt": "2026-04-20T22:24:40.184Z",
+          "id": "RkJt0bvKoM7qiHZ9",
+          "name": "Admin n8n <admin@n8n.local>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": "Version cf9e13ce",
+      "description": ""
+    }
+  }
+]

@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build and framework output
+dist/
+build/
+.next/
+coverage/
+
+# Local runtime and automation output
+.codex-run/
+.playwright-cli/
+.superpowers/
+tmp/
+output/
+
+# Separate local Git projects in this workspace
+poha-ana/
+te-busco-trabajo-campeon/
+
+# Logs and process files
+*.log
+*.pid
+*.err
+*.out
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3

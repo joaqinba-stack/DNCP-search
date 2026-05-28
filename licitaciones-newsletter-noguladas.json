@@ -1,0 +1,348 @@
+[
+  {
+    "id": "nlnmp267j0y",
+    "name": "licitaciones-newsletter-noguladas",
+    "description": "Newsletter de licitaciones no reguladas relevantes con identidad visual roja suave.",
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 7
+              }
+            ]
+          }
+        },
+        "id": "9d995799-eeb5-404e-a3bd-c833e403393e",
+        "name": "mensajito mañanero1",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          80,
+          496
+        ]
+      },
+      {
+        "parameters": {
+          "resource": "table",
+          "operation": "create",
+          "tableName": "licitaciones_noguladas_pending",
+          "columns": {
+            "column": [
+              {
+                "name": "row_key"
+              },
+              {
+                "name": "nro_licitacion"
+              },
+              {
+                "name": "nombre_licitacion"
+              },
+              {
+                "name": "convocante"
+              },
+              {
+                "name": "fecha_entrega_oferta"
+              },
+              {
+                "name": "url"
+              },
+              {
+                "name": "institucion"
+              },
+              {
+                "name": "tipo_procedimiento"
+              },
+              {
+                "name": "categoria"
+              },
+              {
+                "name": "first_seen_at"
+              },
+              {
+                "name": "reason"
+              },
+              {
+                "name": "matched_profile"
+              },
+              {
+                "name": "sent_at"
+              }
+            ]
+          },
+          "options": {
+            "createIfNotExists": true
+          }
+        },
+        "id": "b20c234d-a312-4c2d-a1c2-a6334c3d1a67",
+        "name": "Ensure Pending Table1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          320,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "licitaciones_noguladas_pending"
+          },
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "sent_at",
+                "condition": "isEmpty"
+              },
+              {
+                "keyName": "sent_at"
+              }
+            ]
+          },
+          "returnAll": true
+        },
+        "id": "b31956e3-eabc-49af-a206-04b4718699ed",
+        "name": "Obtener pendientes1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          560,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const rows = $input\n  .all()\n  .map((item) => item.json)\n  .filter((row) => row.sent_at == null || row.sent_at === '');\n\nif (rows.length === 0) {\n  return [];\n}\n\nconst uniqueRows = Array.from(\n  rows.reduce((accumulator, row) => {\n    const key = String(row.row_key || [row.nombre_licitacion, row.convocante, row.fecha_entrega_oferta, row.url].join('|')).trim();\n    if (key && !accumulator.has(key)) {\n      accumulator.set(key, row);\n    }\n    return accumulator;\n  }, new Map()).values()\n);\n\nconst escapeHtml = (value) => String(value ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst normalizeUrl = (value) => {\n  const url = String(value ?? '').trim();\n  return url || 'no URL encontrada';\n};\n\nconst buildUrlCell = (value) => {\n  const normalized = normalizeUrl(value);\n  if (normalized === 'no URL encontrada') {\n    return normalized;\n  }\n  return '<a href=\"' + escapeHtml(normalized) + '\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color:#000000;text-decoration:underline;\">' + escapeHtml(normalized) + '</a>';\n};\n\nconst lineBreak = String.fromCharCode(10);\nconst header = 'nombre_licitacion; convocante; fecha_entrega_oferta; url';\nconst bodyLines = uniqueRows.map((row) => [\n  row.nombre_licitacion,\n  row.convocante,\n  row.fecha_entrega_oferta,\n  normalizeUrl(row.url),\n].map((value) => String(value ?? '')).join('; '));\n\nconst htmlRows = uniqueRows.map((row) => [\n  '              <tr>',\n  '                <td style=\"padding:12px;border-bottom:1px solid #fde2e2;color:#000000;\">' + escapeHtml(row.nombre_licitacion) + '</td>',\n  '                <td style=\"padding:12px;border-bottom:1px solid #fde2e2;color:#000000;\">' + escapeHtml(row.convocante) + '</td>',\n  '                <td style=\"padding:12px;border-bottom:1px solid #fde2e2;color:#000000;\">' + escapeHtml(row.fecha_entrega_oferta) + '</td>',\n  '                <td style=\"padding:12px;border-bottom:1px solid #fde2e2;color:#000000;\">' + buildUrlCell(row.url) + '</td>',\n  '              </tr>',\n].join(lineBreak)).join(lineBreak);\n\nconst dateStamp = new Date().toISOString().slice(0, 10);\nconst html = [\n  '<!DOCTYPE html>',\n  '<html lang=\"es\">',\n  '  <body style=\"margin:0;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#000000;\">',\n  '    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #f4b4b4;border-radius:8px;overflow:hidden;color:#000000;\">',\n  '      <tr>',\n  '        <td style=\"padding:24px 28px;background:#fee2e2;color:#000000;border-bottom:1px solid #f4b4b4;\">',\n  '          <p style=\"margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;font-weight:700;color:#000000;\">Licitaciones no reguladas</p>',\n  '          <h1 style=\"margin:0;font-size:22px;line-height:1.2;color:#000000;\">Nuevas oportunidades relevantes</h1>',\n  '          <p style=\"margin:8px 0 0;font-size:14px;color:#000000;\">Fecha: ' + escapeHtml(dateStamp) + ' | Cantidad: ' + uniqueRows.length + '</p>',\n  '        </td>',\n  '      </tr>',\n  '      <tr>',\n  '        <td style=\"padding:24px 28px;color:#000000;\">',\n  '          <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;font-size:14px;line-height:1.45;color:#000000;\">',\n  '            <thead>',\n  '              <tr>',\n  '                <th align=\"left\" style=\"padding:12px;background:#fff1f1;border-bottom:2px solid #f4b4b4;color:#000000;\">nombre_licitacion</th>',\n  '                <th align=\"left\" style=\"padding:12px;background:#fff1f1;border-bottom:2px solid #f4b4b4;color:#000000;\">convocante</th>',\n  '                <th align=\"left\" style=\"padding:12px;background:#fff1f1;border-bottom:2px solid #f4b4b4;color:#000000;\">fecha_entrega_oferta</th>',\n  '                <th align=\"left\" style=\"padding:12px;background:#fff1f1;border-bottom:2px solid #f4b4b4;color:#000000;\">url</th>',\n  '              </tr>',\n  '            </thead>',\n  '            <tbody>',\n  htmlRows,\n  '            </tbody>',\n  '          </table>',\n  '        </td>',\n  '      </tr>',\n  '    </table>',\n  '  </body>',\n  '</html>',\n].join(lineBreak);\n\nreturn [\n  {\n    json: {\n      subject: 'Licitaciones no reguladas relevantes - ' + dateStamp + ' (' + uniqueRows.length + ')',\n      text: [header, ...bodyLines].join(lineBreak),\n      html,\n      rows: uniqueRows,\n    },\n  },\n];"
+        },
+        "id": "bf0b03bb-a42f-4520-866f-f99782c1f26e",
+        "name": "Construir newsletter1",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          800,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "fromEmail": "JOAQINBA@GMAIL.COM",
+          "toEmail": "\tlicitaciones@comtel.com.py, ursina.escobar@comtel.com.py",
+          "subject": "={{ $json.subject }}",
+          "emailFormat": "both",
+          "text": "={{ $json.text }}",
+          "html": "={{ $json.html }}",
+          "options": {
+            "appendAttribution": false
+          }
+        },
+        "id": "a17ed2c9-f003-4d28-ab59-9a58ffadaea4",
+        "name": "Enviar newsletter1",
+        "type": "n8n-nodes-base.emailSend",
+        "typeVersion": 2.1,
+        "position": [
+          1040,
+          480
+        ],
+        "webhookId": "805e8635-ed40-4734-801a-033f32827fa8",
+        "credentials": {
+          "smtp": {
+            "id": "F0YJutSoRjV4CcgI",
+            "name": "SMTP account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const source = $('Construir newsletter1').first().json.rows ?? [];\nconst sentAt = new Date().toISOString();\n\nreturn source.map((row) => ({\n  json: {\n    row_key: row.row_key,\n    sent_at: sentAt,\n  },\n}));"
+        },
+        "id": "0935ccb3-edbc-41d7-9e0c-ad1e4cd041fc",
+        "name": "Preparar enviados1",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1280,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "update",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "licitaciones_noguladas_pending"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "row_key",
+                "keyValue": "={{ $json.row_key }}"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "sent_at": "={{ $json.sent_at }}"
+            },
+            "matchingColumns": [],
+            "schema": [
+              {
+                "id": "row_key",
+                "displayName": "row_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              },
+              {
+                "id": "sent_at",
+                "displayName": "sent_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "readOnly": false,
+                "removed": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "id": "5478f5bb-eb13-4d49-8012-29b0bc9ff11b",
+        "name": "Marcar enviados1",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1520,
+          480
+        ]
+      },
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 15,
+                "triggerAtMinute": 15
+              }
+            ]
+          }
+        },
+        "id": "3313f092-b339-4d4e-88cc-376b4c06326c",
+        "name": "mensajito de la tarde1",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          80,
+          352
+        ]
+      }
+    ],
+    "connections": {
+      "mensajito mañanero1": {
+        "main": [
+          [
+            {
+              "node": "Ensure Pending Table1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ensure Pending Table1": {
+        "main": [
+          [
+            {
+              "node": "Obtener pendientes1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Obtener pendientes1": {
+        "main": [
+          [
+            {
+              "node": "Construir newsletter1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Construir newsletter1": {
+        "main": [
+          [
+            {
+              "node": "Enviar newsletter1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Enviar newsletter1": {
+        "main": [
+          [
+            {
+              "node": "Preparar enviados1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Preparar enviados1": {
+        "main": [
+          [
+            {
+              "node": "Marcar enviados1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "mensajito de la tarde1": {
+        "main": [
+          [
+            {
+              "node": "Ensure Pending Table1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate",
+      "availableInMCP": true,
+      "timeSavedMode": "fixed",
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": {},
+    "meta": {
+      "aiBuilderAssisted": true
+    },
+    "pinData": {},
+    "versionCounter": 1,
+    "triggerCount": 0,
+    "tags": []
+  }
+]
