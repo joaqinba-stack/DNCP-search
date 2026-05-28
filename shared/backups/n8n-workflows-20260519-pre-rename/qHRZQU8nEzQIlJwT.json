@@ -1,0 +1,135 @@
+{
+  "updatedAt": "2026-04-22T11:45:24.755Z",
+  "createdAt": "2026-04-22T10:59:27.546Z",
+  "id": "qHRZQU8nEzQIlJwT",
+  "name": "licitaciones-detector-webhook",
+  "description": "Expone webhook y horario diario 07:00 para ejecutar el detector interno de licitaciones.",
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "c63179d2-1dea-440b-8b27-e48e3d2f3b08",
+      "name": "Diario 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        260,
+        180
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e1434b6a-f755-4019-98d3-a371d6134b65",
+      "name": "Ejecutar detector interno",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        620,
+        260
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": "ln0EkTeCjGp7fhig",
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "7b5b0476-807b-4198-a230-06aee71d712f",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        340
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "licitaciones-detector",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "Workflow got started."
+        }
+      },
+      "webhookId": "fe22c944-2189-429e-96ad-b2ae9a7aad23"
+    }
+  ],
+  "connections": {
+    "Diario 07:00": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar detector interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar detector interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Diario 07:00": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "100e410b-3774-4f51-b549-4cfceb3d0bba",
+  "activeVersionId": null,
+  "versionCounter": 6,
+  "triggerCount": 2,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-22T10:59:27.546Z",
+      "createdAt": "2026-04-22T10:59:27.546Z",
+      "role": "workflow:owner",
+      "workflowId": "qHRZQU8nEzQIlJwT",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

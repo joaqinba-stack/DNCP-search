@@ -1,0 +1,690 @@
+{
+  "updatedAt": "2026-05-19T10:01:23.620Z",
+  "createdAt": "2026-04-21T21:09:19.092Z",
+  "id": "ln0EkTeCjGp7fhig",
+  "name": "licitaciones-detector",
+  "description": "Detecta licitaciones relevantes de forma programada y ahora tambien puede ejecutarse por webhook o desde otros workflows.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "91f98092-3d43-4985-b9aa-965460fd7d1f",
+              "name": "csv_url",
+              "value": "https://www.contrataciones.gov.py/buscador/licitaciones.csv?nro_nombre_licitacion=&etapas_licitacion%5B0%5D=CONV&fecha_desde=&fecha_hasta=&tipo_fecha=&convocante_tipo=&convocante_nombre_codigo=&codigo_contratacion=&catalogo%5Bcodigos_catalogo_n4%5D=&catalogo%5Bcodigos_catalogo_n4_label%5D=&page=&order=&convocante_codigos=&convocante_tipo_codigo=&unidad_contratacion_codigo=",
+              "type": "string"
+            },
+            {
+              "id": "fce0e186-b61e-41d8-b01d-fcce037079eb",
+              "name": "company_profile",
+              "value": "Empresa dedicada a la venta e implementacion de soluciones de tecnologia para sector publico y privado.\n\nInteres principal:\nhardware informatico, servidores, storage, networking, switches, routers, firewall, ciberseguridad, licencias de software, virtualizacion, backup, cableado estructurado, CCTV, impresoras, computadoras, notebooks, perifericos, data center, mantenimiento tecnologico, soporte TI, mesa de ayuda, monitoreo, infraestructura tecnologica.\n\nTambien es de interes:\ninstalacion, configuracion, puesta en marcha, soporte, mantenimiento preventivo y correctivo, renovacion de licencias, servicios administrados, consultoria tecnica en tecnologia.\n\nNo es de interes:\nobras civiles, combustible, alimentos, limpieza, seguros, papeleria, muebles, vehiculos, uniformes, consultoria contable, consultoria juridica, construccion general, alquiler de maquinaria no tecnologica.\n\nSi el nombre es ambiguo y no sugiere claramente tecnologia, considerar que no es relevante.\n",
+              "type": "string"
+            },
+            {
+              "id": "6324b47d-cfb0-4764-8532-5ba1a1304ce8",
+              "name": "ollama_endpoint",
+              "value": "http://ollama:11434/api/generate",
+              "type": "string"
+            },
+            {
+              "id": "c312f40f-fc61-4d9e-86ec-5323d701dafd",
+              "name": "=ollama_model",
+              "value": "gemma4:e4b",
+              "type": "string"
+            },
+            {
+              "id": "4fc174ec-d488-4fdb-b042-11d2c3ea6115",
+              "name": "ollama_instruction",
+              "value": "Sos un analista comercial B2B. Evalua si el nombre de una licitacion puede interesarle a la empresa objetivo. Usa solamente el nombre de la licitacion y el perfil de empresa. No inventes datos adicionales. Responde solo JSON valido con este esquema exacto: {\"is_relevant\": boolean, \"reason\": string, \"matched_profile\": string}. reason debe ser breve. matched_profile debe resumir el encaje o decir \"sin encaje claro\".",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b5f084f6-add9-4cd2-a388-b855520db9c3",
+      "name": "Detector Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -5040,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "licitaciones_seen",
+        "columns": {
+          "column": [
+            {
+              "name": "nro_licitacion"
+            },
+            {
+              "name": "nombre_licitacion"
+            },
+            {
+              "name": "convocante"
+            },
+            {
+              "name": "fecha_entrega_oferta"
+            },
+            {
+              "name": "first_seen_at"
+            },
+            {
+              "name": "relevance_status"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "81728de2-5061-45c1-b46d-61f5654225f1",
+      "name": "Ensure Seen Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -4816,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "licitaciones_pending",
+        "columns": {
+          "column": [
+            {
+              "name": "nro_licitacion"
+            },
+            {
+              "name": "nombre_licitacion"
+            },
+            {
+              "name": "convocante"
+            },
+            {
+              "name": "fecha_entrega_oferta"
+            },
+            {
+              "name": "first_seen_at"
+            },
+            {
+              "name": "reason"
+            },
+            {
+              "name": "matched_profile"
+            },
+            {
+              "name": "sent_at"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "88c5f748-97f8-40d8-b02e-f51ab217628a",
+      "name": "Ensure Pending Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -4608,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $(\"Detector Config\").first().json[\"csv_url\"] }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "79ab0e80-6621-4e9b-9efb-98dbbdd751cb",
+      "name": "Descargar CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -4384,
+        144
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first()?.json ?? {};\nconst rawCsv = typeof payload === 'string'\n  ? payload\n  : typeof payload.data === 'string'\n    ? payload.data\n    : typeof payload.body === 'string'\n      ? payload.body\n      : '';\n\nif (!rawCsv) {\n  throw new Error('No se pudo leer el contenido del CSV descargado.');\n}\n\nfunction normalizeKey(value) {\n  return value\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, '_')\n    .replace(/^_+|_+$/g, '');\n}\n\nfunction parseDelimited(text, delimiter = ';') {\n  const rows = [];\n  let row = [];\n  let value = '';\n  let inQuotes = false;\n\n  for (let index = 0; index < text.length; index += 1) {\n    const current = text[index];\n    const next = text[index + 1];\n\n    if (current === '\"') {\n      if (inQuotes && next === '\"') {\n        value += '\"';\n        index += 1;\n      } else {\n        inQuotes = !inQuotes;\n      }\n      continue;\n    }\n\n    if (!inQuotes && current === delimiter) {\n      row.push(value);\n      value = '';\n      continue;\n    }\n\n    const codePoint = current.charCodeAt(0);\n\n    if (!inQuotes && (codePoint === 10 || codePoint === 13)) {\n      if (codePoint === 13 && next?.charCodeAt(0) === 10) {\n        index += 1;\n      }\n      row.push(value);\n      const hasAnyValue = row.some((cell) => cell !== '');\n      if (hasAnyValue) {\n        rows.push(row);\n      }\n      row = [];\n      value = '';\n      continue;\n    }\n\n    value += current;\n  }\n\n  if (value !== '' || row.length > 0) {\n    row.push(value);\n    const hasAnyValue = row.some((cell) => cell !== '');\n    if (hasAnyValue) {\n      rows.push(row);\n    }\n  }\n\n  return rows;\n}\n\nconst rows = parseDelimited(rawCsv, ';');\nif (rows.length < 2) {\n  return [];\n}\n\nconst rawHeaders = rows[0].map((header) => header.trim());\nconst normalizedHeaders = rawHeaders.map(normalizeKey);\nconst headerIndex = Object.fromEntries(normalizedHeaders.map((key, index) => [key, index]));\nconst requiredColumns = ['nro_licitacion', 'nombre_licitacion', 'convocante', 'fecha_entrega_oferta'];\nfor (const column of requiredColumns) {\n  if (!(column in headerIndex)) {\n    throw new Error(`Falta la columna requerida en el CSV: ${column}`);\n  }\n}\n\nconst firstSeenAt = new Date().toISOString();\nreturn rows\n  .slice(1)\n  .map((cells) => {\n    const pick = (column) => (cells[headerIndex[column]] ?? '').trim();\n    const nro = pick('nro_licitacion');\n    const nombre = pick('nombre_licitacion');\n\n    if (!nro || !nombre) {\n      return null;\n    }\n\n    return {\n      json: {\n        nro_licitacion: nro,\n        nombre_licitacion: nombre,\n        convocante: pick('convocante'),\n        fecha_entrega_oferta: pick('fecha_entrega_oferta'),\n        first_seen_at: firstSeenAt,\n      },\n    };\n  })\n  .filter(Boolean);"
+      },
+      "id": "35e92f6d-4661-42d5-8cb2-a62574b655dc",
+      "name": "Parsear CSV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4160,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_seen"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        }
+      },
+      "id": "eeacf350-4ba4-4b56-9ea6-a7d787efe7a4",
+      "name": "Solo nuevos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -3936,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Detector Config\").first().json[\"ollama_endpoint\"] }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "={{ $(\"Detector Config\").first().json[\"ollama_model\"] }}"
+            },
+            {
+              "name": "stream",
+              "value": "={{ false }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "prompt",
+              "value": "={{ $(\"Detector Config\").first().json[\"ollama_instruction\"] + \"\\n\\nPerfil de empresa objetivo:\\n\" + $(\"Detector Config\").first().json[\"company_profile\"] + \"\\n\\nNombre de la licitacion:\\n\" + $json[\"nombre_licitacion\"] }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 4,
+              "batchInterval": 0
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "b14aedc6-b1cf-4c2a-b4bd-4abb8c89f47f",
+      "name": "Clasificar con Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -3728,
+        144
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const original = $('Solo nuevos').item.json;\nconst payload = $json ?? {};\nconst rawDecision = typeof payload.response === 'string'\n  ? payload.response\n  : typeof payload.body?.response === 'string'\n    ? payload.body.response\n    : typeof payload.data?.response === 'string'\n      ? payload.data.response\n      : '';\n\nif (!rawDecision) {\n  throw new Error('Ollama no devolvio el campo response.');\n}\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawDecision);\n} catch (error) {\n  throw new Error(`La respuesta de Ollama no es JSON valido: ${rawDecision}`);\n}\n\nif (typeof parsed.is_relevant !== 'boolean') {\n  throw new Error('La respuesta de Ollama debe incluir is_relevant como boolean.');\n}\n\nreturn {\n  json: {\n    nro_licitacion: original.nro_licitacion,\n    nombre_licitacion: original.nombre_licitacion,\n    convocante: original.convocante,\n    fecha_entrega_oferta: original.fecha_entrega_oferta,\n    first_seen_at: original.first_seen_at,\n    is_relevant: parsed.is_relevant,\n    relevance_status: parsed.is_relevant ? 'relevant' : 'not_relevant',\n    reason: typeof parsed.reason === 'string' ? parsed.reason.trim() : '',\n    matched_profile: typeof parsed.matched_profile === 'string' ? parsed.matched_profile.trim() : 'sin encaje claro',\n  },\n};"
+      },
+      "id": "ca45d860-94f5-437b-bf76-9c19f54c42ab",
+      "name": "Parsear decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3504,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_seen"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nro_licitacion": "={{ $json.nro_licitacion }}",
+            "nombre_licitacion": "={{ $json.nombre_licitacion }}",
+            "convocante": "={{ $json.convocante }}",
+            "fecha_entrega_oferta": "={{ $json.fecha_entrega_oferta }}",
+            "first_seen_at": "={{ $json.first_seen_at }}",
+            "relevance_status": "={{ $json.relevance_status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "3fa30c56-4da7-499b-a08d-0c1bfa2910d9",
+      "name": "Registrar visto",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -3280,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "15c5d4c4-f7da-4040-93ef-e82eec29f104",
+              "leftValue": "={{ $json.relevance_status }}",
+              "rightValue": "relevant",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "26e1e387-5c53-4b8e-b373-6ada266b8107",
+      "name": "Es relevante",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -3056,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_pending"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nro_licitacion": "={{ $json.nro_licitacion }}",
+            "nombre_licitacion": "={{ $json.nombre_licitacion }}",
+            "convocante": "={{ $json.convocante }}",
+            "fecha_entrega_oferta": "={{ $json.fecha_entrega_oferta }}",
+            "first_seen_at": "={{ $json.first_seen_at }}",
+            "reason": "={{ $json.reason }}",
+            "matched_profile": "={{ $json.matched_profile }}",
+            "sent_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "nro_licitacion",
+              "displayName": "nro_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "nombre_licitacion",
+              "displayName": "nombre_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocante",
+              "displayName": "convocante",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fecha_entrega_oferta",
+              "displayName": "fecha_entrega_oferta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "matched_profile",
+              "displayName": "matched_profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "cdd9452c-e5e5-40c8-8d2f-de34b79eb619",
+      "name": "Guardar pendiente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -2848,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "23cd7b63-4240-4a0b-a76d-e86e01fa6203",
+      "name": "mepeo mañanero",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -5264,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 15
+            }
+          ]
+        }
+      },
+      "id": "d6c71e81-d1fe-4050-b026-95b0d79609f3",
+      "name": "mapeo al cierre",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -5264,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Detector Config": {
+      "main": [
+        [
+          {
+            "node": "Ensure Seen Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Seen Table": {
+      "main": [
+        [
+          {
+            "node": "Ensure Pending Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Pending Table": {
+      "main": [
+        [
+          {
+            "node": "Descargar CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar CSV": {
+      "main": [
+        [
+          {
+            "node": "Parsear CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear CSV": {
+      "main": [
+        [
+          {
+            "node": "Solo nuevos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo nuevos": {
+      "main": [
+        [
+          {
+            "node": "Clasificar con Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar con Ollama": {
+      "main": [
+        [
+          {
+            "node": "Parsear decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear decision": {
+      "main": [
+        [
+          {
+            "node": "Registrar visto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar visto": {
+      "main": [
+        [
+          {
+            "node": "Es relevante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es relevante": {
+      "main": [
+        [
+          {
+            "node": "Guardar pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "mepeo mañanero": {
+      "main": [
+        [
+          {
+            "node": "Detector Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "mapeo al cierre": {
+      "main": [
+        [
+          {
+            "node": "Detector Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Asuncion",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "availableInMCP": true,
+    "executionOrder": "v1"
+  },
+  "staticData": {
+    "node:Cada 240 minutos": {
+      "recurrenceRules": [
+        4
+      ]
+    },
+    "node:Diario 07:00": {
+      "recurrenceRules": []
+    },
+    "node:mepeo mañanero": {
+      "recurrenceRules": []
+    },
+    "node:mapeo al cierre": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": {},
+  "versionId": "d5161bbd-3067-4045-bb0d-58ea77fff623",
+  "activeVersionId": "9e45eab5-d8b1-479a-aeb7-beb132f58b52",
+  "versionCounter": 108,
+  "triggerCount": 2,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-21T21:09:19.092Z",
+      "createdAt": "2026-04-21T21:09:19.092Z",
+      "role": "workflow:owner",
+      "workflowId": "ln0EkTeCjGp7fhig",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

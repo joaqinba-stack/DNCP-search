@@ -1,0 +1,753 @@
+{
+  "updatedAt": "2026-04-23T05:31:21.383Z",
+  "createdAt": "2026-04-23T05:15:08.853Z",
+  "id": "NXQcYR3RVD2yhirR",
+  "name": "PLA_intelligence",
+  "description": "Downloads all configured CSV files daily and inserts only new normalized rows into csv_rows_target using a fingerprint table for deduplication, while skipping per-file download failures without aborting the run.",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "ec37fabd-690e-4c12-b3a8-8e026e0982e3",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "id": "7c539e1c-bc11-469b-8e0f-3f86af038d00",
+      "name": "Get Source URLs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "mCPIdmQlNTFmkH2T"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "42cb5146-e12a-419a-bfed-c7062ed3cf82",
+      "name": "Daily Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        420
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7cb6c34e-2648-45f2-83b5-52c462580bb9",
+      "name": "Normalize URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nconst seenUrls = new Set();\nconst outputItems = [];\n\nfor (const inputItem of $input.all()) {\n  const trimmedUrl = String(inputItem.json?.url ?? '').trim();\n\n  if (!trimmedUrl || seenUrls.has(trimmedUrl)) {\n    continue;\n  }\n\n  seenUrls.add(trimmedUrl);\n  outputItems.push({\n    json: {\n      url: trimmedUrl,\n    },\n  });\n}\n\nreturn outputItems;\n"
+      }
+    },
+    {
+      "id": "1ba08272-fc14-4df4-88b2-74e5e839b02f",
+      "name": "Download CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "39dce2c5-fe7d-425b-8447-6997e0812787",
+      "name": "Classify Download",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "\nconst sourceUrl = (() => {\n  try {\n    return String($('Normalize URLs').item.json?.url ?? $json.url ?? '');\n  } catch (error) {\n    return String($json.url ?? '');\n  }\n})();\n\nconst errorData = $json.error ?? null;\nconst hasError = !!errorData;\nconst headers = hasError ? {} : ($json.headers ?? {});\nconst normalizedHeaders = Object.fromEntries(\n  Object.entries(headers).map(([key, value]) => [String(key).toLowerCase(), String(value).toLowerCase()]),\n);\nconst statusCode = hasError\n  ? Number(errorData.statusCode ?? errorData.httpCode ?? 0)\n  : Number($json.statusCode ?? 0);\nconst binaryData = $binary?.data ?? {};\nconst fileName = String(binaryData.fileName ?? '').toLowerCase();\nconst fileExtension = String(binaryData.fileExtension ?? '').toLowerCase();\nconst contentType = normalizedHeaders['content-type'] ?? '';\nconst contentDisposition = normalizedHeaders['content-disposition'] ?? '';\nconst errorCode = hasError ? String(errorData.code ?? '') : '';\nconst errorMessage = hasError\n  ? String(errorData.message ?? errorData.description ?? errorCode ?? 'Download failed')\n  : '';\n\nconst looksLikeCsv =\n  !hasError &&\n  statusCode >= 200 &&\n  statusCode < 300 &&\n  (\n    contentType.includes('text/csv') ||\n    contentType.includes('application/csv') ||\n    contentType.includes('application/vnd.ms-excel') ||\n    contentType.includes('text/plain') ||\n    fileExtension === 'csv' ||\n    fileName.endsWith('.csv') ||\n    contentDisposition.includes('.csv')\n  );\n\nreturn {\n  json: {\n    ...$json,\n    url: sourceUrl,\n    source_url: sourceUrl,\n    should_process_csv: looksLikeCsv ? 'yes' : 'no',\n    download_error: errorMessage,\n    error_code: errorCode,\n    skip_reason: looksLikeCsv\n      ? ''\n      : hasError\n        ? 'Skipped failed download for ' + (sourceUrl || 'unknown URL') + ': ' + errorMessage\n        : 'Skipped non-CSV response with status ' + statusCode + ' and content-type ' + (contentType || 'unknown'),\n  },\n  binary: $binary,\n};\n"
+      }
+    },
+    {
+      "id": "e1d28062-f277-498b-b3ad-04dadc468193",
+      "name": "Is CSV Download?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.should_process_csv }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "yes"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      }
+    },
+    {
+      "id": "ad28c88f-3dce-4e0c-8b49-4809e8af9a29",
+      "name": "Extract CSV Rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        220
+      ],
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "delimiter": ";",
+          "headerRow": true,
+          "includeEmptyCells": true,
+          "keepSource": "both"
+        }
+      }
+    },
+    {
+      "id": "e4c51671-8840-4fbf-b46d-37803167f259",
+      "name": "Validate Normalize Fingerprint Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nconst sourceColumns = [\n  'planificacion_slug',\n  'convocatoria_slug',\n  'adjudicacion_slug',\n  'convenio_slug',\n  'precalificacion_slug',\n  'nro_licitacion',\n  'nombre_licitacion',\n  'convocante_slug',\n  'convocante_codigo',\n  'convocante',\n  'categoria_id',\n  'categoria_codigo',\n  'categoria',\n  'tipo_procedimiento_id',\n  'tipo_procedimiento_codigo',\n  'tipo_procedimiento',\n  '_etapa_licitacion',\n  'etapa_licitacion',\n  'fecha_estimada',\n  'fecha_entrega_oferta',\n  'tipo_licitacion',\n  'monto_total',\n  'modificado',\n];\n\nconst targetColumns = [\n  'planificacion_slug',\n  'convocatoria_slug',\n  'adjudicacion_slug',\n  'convenio_slug',\n  'precalificacion_slug',\n  'nro_licitacion',\n  'nombre_licitacion',\n  'convocante_slug',\n  'convocante_codigo',\n  'convocante',\n  'categoria_id',\n  'categoria_codigo',\n  'categoria',\n  'tipo_procedimiento_id',\n  'tipo_procedimiento_codigo',\n  'tipo_procedimiento',\n  'etapa_licitacion_raw',\n  'etapa_licitacion',\n  'fecha_estimada',\n  'fecha_entrega_oferta',\n  'tipo_licitacion',\n  'monto_total',\n  'modificado',\n];\n\nconst toFingerprint = (canonicalRow) => {\n  const payload = JSON.stringify(canonicalRow);\n  let hashA = 2166136261;\n  let hashB = 5381;\n\n  for (let index = 0; index < payload.length; index += 1) {\n    const codePoint = payload.charCodeAt(index);\n    hashA ^= codePoint;\n    hashA = Math.imul(hashA, 16777619);\n    hashB = ((hashB << 5) + hashB + codePoint) >>> 0;\n  }\n\n  return String((hashA >>> 0).toString(16).padStart(8, '0')) + String((hashB >>> 0).toString(16).padStart(8, '0'));\n};\n\nconst allowedColumns = new Set(sourceColumns);\nconst seenFingerprints = new Set();\nconst seenAt = new Date().toISOString();\nconst outputItems = [];\n\nfor (const inputItem of $input.all()) {\n  const sourceRow = inputItem.json ?? {};\n  const extraColumns = Object.keys(sourceRow).filter((columnName) => !allowedColumns.has(String(columnName)));\n\n  if (extraColumns.length > 0) {\n    throw new Error('CSV schema mismatch detected. Unexpected columns: ' + extraColumns.join(', '));\n  }\n\n  const canonicalRow = {};\n\n  for (const columnName of targetColumns) {\n    canonicalRow[columnName] = '';\n  }\n\n  for (const columnName of sourceColumns) {\n    if (columnName === '_etapa_licitacion') {\n      canonicalRow.etapa_licitacion_raw = String(sourceRow[columnName] ?? '');\n      continue;\n    }\n\n    if (columnName in canonicalRow) {\n      canonicalRow[columnName] = String(sourceRow[columnName] ?? '');\n    }\n  }\n\n  const rowFingerprint = toFingerprint(canonicalRow);\n\n  if (seenFingerprints.has(rowFingerprint)) {\n    continue;\n  }\n\n  seenFingerprints.add(rowFingerprint);\n  outputItems.push({\n    json: {\n      ...canonicalRow,\n      row_fingerprint: rowFingerprint,\n      source_url: '',\n      seen_at: seenAt,\n    },\n  });\n}\n\nreturn outputItems;\n"
+      }
+    },
+    {
+      "id": "d51661fd-66fd-4d55-94dd-1a51887d2ae0",
+      "name": "Keep Rows With New Fingerprints",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QzgbWM4BlAC2EEzJ"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "row_fingerprint",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_fingerprint }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c5eddfb5-735b-4128-af8e-3eca88aa1426",
+      "name": "Insert Target Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2460,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "5NYsj72LyTsgAbut"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "planificacion_slug",
+              "displayName": "planificacion_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocatoria_slug",
+              "displayName": "convocatoria_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "adjudicacion_slug",
+              "displayName": "adjudicacion_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convenio_slug",
+              "displayName": "convenio_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "precalificacion_slug",
+              "displayName": "precalificacion_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "nro_licitacion",
+              "displayName": "nro_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "nombre_licitacion",
+              "displayName": "nombre_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocante_slug",
+              "displayName": "convocante_slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocante_codigo",
+              "displayName": "convocante_codigo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocante",
+              "displayName": "convocante",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "categoria_id",
+              "displayName": "categoria_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "categoria_codigo",
+              "displayName": "categoria_codigo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "categoria",
+              "displayName": "categoria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "tipo_procedimiento_id",
+              "displayName": "tipo_procedimiento_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "tipo_procedimiento_codigo",
+              "displayName": "tipo_procedimiento_codigo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "tipo_procedimiento",
+              "displayName": "tipo_procedimiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "etapa_licitacion_raw",
+              "displayName": "etapa_licitacion_raw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "etapa_licitacion",
+              "displayName": "etapa_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fecha_estimada",
+              "displayName": "fecha_estimada",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fecha_entrega_oferta",
+              "displayName": "fecha_entrega_oferta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "tipo_licitacion",
+              "displayName": "tipo_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "monto_total",
+              "displayName": "monto_total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "modificado",
+              "displayName": "modificado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      }
+    },
+    {
+      "id": "cfd7131e-49b6-4651-b9a3-ce07ed93e302",
+      "name": "Prepare Fingerprint Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nreturn $('Keep Rows With New Fingerprints').all().map((item) => ({\n  json: {\n    row_fingerprint: String(item.json?.row_fingerprint ?? ''),\n    source_url: String(item.json?.source_url ?? ''),\n    seen_at: String(item.json?.seen_at ?? ''),\n  },\n}));\n"
+      }
+    },
+    {
+      "id": "2502099e-e77d-4a95-aa6f-436eccd7291e",
+      "name": "Insert Fingerprints",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2980,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QzgbWM4BlAC2EEzJ"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "row_fingerprint",
+              "displayName": "row_fingerprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "seen_at",
+              "displayName": "seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      }
+    },
+    {
+      "id": "13472373-b488-4ce1-8fa9-7e8a691b9cec",
+      "name": "Skip Non CSV Downloads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nreturn $input.all();\n"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Source URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Source URLs": {
+      "main": [
+        [
+          {
+            "node": "Normalize URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Schedule": {
+      "main": [
+        [
+          {
+            "node": "Get Source URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize URLs": {
+      "main": [
+        [
+          {
+            "node": "Download CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CSV": {
+      "main": [
+        [
+          {
+            "node": "Classify Download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Download": {
+      "main": [
+        [
+          {
+            "node": "Is CSV Download?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is CSV Download?": {
+      "main": [
+        [
+          {
+            "node": "Extract CSV Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Non CSV Downloads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract CSV Rows": {
+      "main": [
+        [
+          {
+            "node": "Validate Normalize Fingerprint Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Normalize Fingerprint Rows": {
+      "main": [
+        [
+          {
+            "node": "Keep Rows With New Fingerprints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Rows With New Fingerprints": {
+      "main": [
+        [
+          {
+            "node": "Insert Target Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Target Rows": {
+      "main": [
+        [
+          {
+            "node": "Prepare Fingerprint Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fingerprint Rows": {
+      "main": [
+        [
+          {
+            "node": "Insert Fingerprints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily Schedule": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "4822914d-dd4d-42d4-bdc2-b20bd0e9b221",
+  "activeVersionId": "4822914d-dd4d-42d4-bdc2-b20bd0e9b221",
+  "versionCounter": 25,
+  "triggerCount": 1,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-23T05:15:08.853Z",
+      "createdAt": "2026-04-23T05:15:08.853Z",
+      "role": "workflow:owner",
+      "workflowId": "NXQcYR3RVD2yhirR",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

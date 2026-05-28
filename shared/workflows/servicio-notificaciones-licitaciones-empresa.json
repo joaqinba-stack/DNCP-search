@@ -1,0 +1,248 @@
+[
+  {
+    "id": "sNLicSvcPy202605",
+    "name": "servicio-notificaciones-licitaciones-empresa",
+    "description": "Servicio reusable para enviar notificaciones de licitaciones por empresa, segun rubro, experiencia y palabras clave. No envia nada hasta que existan clientes activos.",
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      {
+        "id": "e35cc423-8b8e-4c45-9e0d-288ac7b79001",
+        "name": "Horario diario",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          80,
+          220
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "days",
+                "triggerAtHour": 7,
+                "triggerAtMinute": 30
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "75a032c2-a5e3-4c7d-8ef2-631958e6af2b",
+        "name": "Ejecucion desde otro workflow",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          80,
+          420
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02001",
+        "name": "Asegurar tablas",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          360,
+          320
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "CREATE TABLE IF NOT EXISTS servicio_notificaciones_clientes (\n  cliente_id text PRIMARY KEY,\n  empresa text NOT NULL,\n  contacto_email text NOT NULL,\n  rubro text DEFAULT '',\n  experiencia text DEFAULT '',\n  keywords text DEFAULT '',\n  min_score integer NOT NULL DEFAULT 2,\n  max_oportunidades integer NOT NULL DEFAULT 10,\n  activo boolean NOT NULL DEFAULT false,\n  created_at timestamptz NOT NULL DEFAULT now(),\n  updated_at timestamptz NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS servicio_notificaciones_envios (\n  cliente_id text NOT NULL,\n  licitacion_key text NOT NULL,\n  sent_at timestamptz NOT NULL DEFAULT now(),\n  score integer NOT NULL,\n  source text NOT NULL,\n  subject text NOT NULL,\n  matched_terms text,\n  PRIMARY KEY (cliente_id, licitacion_key)\n);\n\nCREATE INDEX IF NOT EXISTS servicio_notificaciones_envios_sent_at_idx\nON servicio_notificaciones_envios (sent_at DESC);\n\nINSERT INTO servicio_notificaciones_clientes (\n  cliente_id, empresa, contacto_email, rubro, experiencia, keywords, min_score, max_oportunidades, activo\n) VALUES (\n  'demo-inactivo',\n  'Empresa demo - completar antes de activar',\n  'pendiente@example.invalid',\n  'software, tecnologia, infraestructura, mantenimiento',\n  'implementacion de sistemas, soporte tecnico, licencias, servicios profesionales',\n  'software, licencias, google workspace, equipos informaticos, mantenimiento informatico, soporte, desarrollo',\n  2,\n  10,\n  false\n)\nON CONFLICT (cliente_id) DO NOTHING;",
+          "options": {}
+        },
+        "credentials": {
+          "postgres": {
+            "id": "PgN8nLocal202605",
+            "name": "Local Postgres n8n database"
+          }
+        }
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02002",
+        "name": "Buscar oportunidades por cliente",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          620,
+          320
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT * FROM (\nWITH clients AS (\n  SELECT\n    cliente_id,\n    empresa,\n    contacto_email,\n    coalesce(rubro, '') AS rubro,\n    coalesce(experiencia, '') AS experiencia,\n    coalesce(keywords, '') AS keywords,\n    greatest(coalesce(min_score, 2), 1) AS min_score,\n    greatest(coalesce(max_oportunidades, 10), 1) AS max_oportunidades\n  FROM servicio_notificaciones_clientes\n  WHERE activo = true\n    AND contacto_email ~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'\n),\ntokens AS (\n  SELECT\n    c.*,\n    lower(trim(token)) AS token\n  FROM clients c\n  CROSS JOIN LATERAL regexp_split_to_table(\n    concat_ws(',', c.rubro, c.experiencia, c.keywords),\n    '[,;\\n]+'\n  ) AS token\n  WHERE length(trim(token)) >= 3\n),\ndncp AS (\n  SELECT DISTINCT ON (coalesce(nullif(nro_licitacion, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta))))\n    'dncp:' || coalesce(nullif(nro_licitacion, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta))) AS licitacion_key,\n    'DNCP' AS source,\n    nro_licitacion,\n    nombre_licitacion,\n    convocante,\n    categoria,\n    tipo_procedimiento,\n    fecha_entrega_oferta,\n    fecha_entrega_oferta::timestamp AS fecha_ts,\n    'https://www.contrataciones.gov.py/buscador/general.html?filtro=' || coalesce(nro_licitacion, '') || '&page=' AS url,\n    concat_ws(' ', nro_licitacion, nombre_licitacion, convocante, categoria, tipo_procedimiento) AS searchable\n  FROM \"data_table_user_5NYsj72LyTsgAbut\"\n  WHERE fecha_entrega_oferta ~ '^\\d{4}-\\d{2}-\\d{2}'\n    AND fecha_entrega_oferta::timestamp >= now() - interval '12 hours'\n    AND fecha_entrega_oferta::timestamp <= now() + interval '120 days'\n  ORDER BY coalesce(nullif(nro_licitacion, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta))), fecha_entrega_oferta::timestamp ASC\n),\nnoguladas AS (\n  SELECT DISTINCT ON (coalesce(nullif(row_key, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta, url))))\n    'nogulada:' || coalesce(nullif(row_key, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta, url))) AS licitacion_key,\n    'No regulada' AS source,\n    nro_licitacion,\n    nombre_licitacion,\n    coalesce(convocante, institucion) AS convocante,\n    categoria,\n    tipo_procedimiento,\n    fecha_entrega_oferta,\n    CASE WHEN fecha_entrega_oferta ~ '^\\d{4}-\\d{2}-\\d{2}' THEN fecha_entrega_oferta::timestamp ELSE NULL END AS fecha_ts,\n    url,\n    concat_ws(' ', nro_licitacion, nombre_licitacion, convocante, institucion, categoria, tipo_procedimiento, reason, matched_profile) AS searchable\n  FROM \"data_table_user_3VyiONj064uuNtXs\"\n  WHERE coalesce(sent_at, '') <> ''\n    AND (fecha_entrega_oferta IS NULL OR fecha_entrega_oferta = '' OR fecha_entrega_oferta !~ '^\\d{4}-\\d{2}-\\d{2}' OR fecha_entrega_oferta::timestamp >= now() - interval '12 hours')\n  ORDER BY coalesce(nullif(row_key, ''), md5(concat_ws('|', nombre_licitacion, convocante, fecha_entrega_oferta, url))), fecha_entrega_oferta ASC NULLS LAST\n),\nopportunities AS (\n  SELECT * FROM dncp\n  UNION ALL\n  SELECT * FROM noguladas\n),\nscored AS (\n  SELECT\n    t.cliente_id,\n    t.empresa,\n    t.contacto_email,\n    t.min_score,\n    t.max_oportunidades,\n    o.licitacion_key,\n    o.source,\n    o.nro_licitacion,\n    o.nombre_licitacion,\n    o.convocante,\n    o.categoria,\n    o.tipo_procedimiento,\n    o.fecha_entrega_oferta,\n    o.fecha_ts,\n    o.url,\n    count(DISTINCT t.token) FILTER (WHERE lower(o.searchable) LIKE '%' || t.token || '%')::int AS score,\n    string_agg(DISTINCT t.token, ', ' ORDER BY t.token) FILTER (WHERE lower(o.searchable) LIKE '%' || t.token || '%') AS matched_terms\n  FROM tokens t\n  CROSS JOIN opportunities o\n  GROUP BY\n    t.cliente_id, t.empresa, t.contacto_email, t.min_score, t.max_oportunidades,\n    o.licitacion_key, o.source, o.nro_licitacion, o.nombre_licitacion, o.convocante,\n    o.categoria, o.tipo_procedimiento, o.fecha_entrega_oferta, o.fecha_ts, o.url\n),\nranked AS (\n  SELECT\n    s.*,\n    row_number() OVER (\n      PARTITION BY s.cliente_id\n      ORDER BY s.score DESC, s.fecha_ts ASC NULLS LAST, s.nombre_licitacion ASC\n    ) AS rn\n  FROM scored s\n  WHERE s.score >= s.min_score\n    AND NOT EXISTS (\n      SELECT 1\n      FROM servicio_notificaciones_envios e\n      WHERE e.cliente_id = s.cliente_id\n        AND e.licitacion_key = s.licitacion_key\n    )\n)\nSELECT *\nFROM ranked\nWHERE rn <= max_oportunidades\nORDER BY cliente_id, rn\n) q;",
+          "options": {}
+        },
+        "credentials": {
+          "postgres": {
+            "id": "PgN8nLocal202605",
+            "name": "Local Postgres n8n database"
+          }
+        }
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02003",
+        "name": "Armar notificaciones",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          880,
+          320
+        ],
+        "parameters": {
+          "jsCode": "const rows = $input.all()\n  .map((item) => item.json)\n  .filter((row) => row.cliente_id && row.contacto_email && row.licitacion_key);\n\nif (rows.length === 0) {\n  return [];\n}\n\nconst escapeHtml = (value) => String(value ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst byClient = new Map();\n\nfor (const row of rows) {\n  if (!byClient.has(row.cliente_id)) {\n    byClient.set(row.cliente_id, {\n      cliente_id: row.cliente_id,\n      empresa: row.empresa,\n      contacto_email: row.contacto_email,\n      oportunidades: [],\n    });\n  }\n\n  byClient.get(row.cliente_id).oportunidades.push(row);\n}\n\nconst today = new Date().toISOString().slice(0, 10);\n\nreturn [...byClient.values()].map((client) => {\n  const subject = `Licitaciones relevantes para ${client.empresa} - ${today} (${client.oportunidades.length})`;\n\n  const lines = client.oportunidades.map((o, index) =>\n    `${index + 1}. [${o.source}] ${o.nombre_licitacion || 'Sin titulo'} | ${o.convocante || 'Sin convocante'} | Entrega: ${o.fecha_entrega_oferta || 'Sin fecha'} | Score: ${o.score} | ${o.url || ''}`\n  );\n\n  const htmlRows = client.oportunidades.map((o) => `\n    <tr>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.source)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.nombre_licitacion)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.convocante)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.fecha_entrega_oferta)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.score)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\">${escapeHtml(o.matched_terms)}</td>\n      <td style=\"padding:10px;border-bottom:1px solid #e2e8f0;\"><a href=\"${escapeHtml(o.url)}\">Abrir</a></td>\n    </tr>`).join('');\n\n  const html = `<!doctype html>\n<html lang=\"es\">\n  <body style=\"font-family:Arial,Helvetica,sans-serif;color:#1f2937;background:#f8fafc;padding:24px;\">\n    <div style=\"max-width:980px;margin:0 auto;background:#fff;border:1px solid #dbe4f0;\">\n      <div style=\"padding:20px 24px;background:#0f172a;color:#fff;\">\n        <h1 style=\"margin:0;font-size:20px;\">Licitaciones relevantes</h1>\n        <p style=\"margin:8px 0 0;\">Empresa: ${escapeHtml(client.empresa)} | Fecha: ${escapeHtml(today)} | Cantidad: ${client.oportunidades.length}</p>\n      </div>\n      <div style=\"padding:20px 24px;\">\n        <table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;font-size:13px;\">\n          <thead>\n            <tr>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Fuente</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Licitacion</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Convocante</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Entrega</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Score</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Coincidencias</th>\n              <th align=\"left\" style=\"padding:10px;background:#e2e8f0;\">Link</th>\n            </tr>\n          </thead>\n          <tbody>${htmlRows}</tbody>\n        </table>\n      </div>\n    </div>\n  </body>\n</html>`;\n\n  return {\n    json: {\n      ...client,\n      subject,\n      text: [`Licitaciones relevantes para ${client.empresa} - ${today}`, '', ...lines].join('\\n'),\n      html,\n    },\n  };\n});"
+        }
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02004",
+        "name": "Enviar notificacion",
+        "type": "n8n-nodes-base.emailSend",
+        "typeVersion": 2.1,
+        "position": [
+          1140,
+          320
+        ],
+        "parameters": {
+          "fromEmail": "JOAQINBA@GMAIL.COM",
+          "toEmail": "={{ $json.contacto_email }}",
+          "subject": "={{ $json.subject }}",
+          "emailFormat": "both",
+          "text": "={{ $json.text }}",
+          "html": "={{ $json.html }}",
+          "options": {
+            "appendAttribution": false
+          }
+        },
+        "credentials": {
+          "smtp": {
+            "id": "F0YJutSoRjV4CcgI",
+            "name": "SMTP account"
+          }
+        }
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02005",
+        "name": "Preparar registros de envio",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1400,
+          320
+        ],
+        "parameters": {
+          "jsCode": "const sentAt = new Date().toISOString();\nconst emails = $('Armar notificaciones').all().map((item) => item.json);\n\nconst quote = (value) => \"'\" + String(value ?? '').replace(/'/g, \"''\") + \"'\";\nconst rows = [];\n\nfor (const email of emails) {\n  for (const o of email.oportunidades ?? []) {\n    rows.push(`(${quote(email.cliente_id)}, ${quote(o.licitacion_key)}, ${quote(sentAt)}, ${Number(o.score || 0)}, ${quote(o.source)}, ${quote(o.nombre_licitacion || email.subject)}, ${quote(o.matched_terms || '')})`);\n  }\n}\n\nif (rows.length === 0) {\n  return [];\n}\n\nreturn [\n  {\n    json: {\n      sql: `INSERT INTO servicio_notificaciones_envios (cliente_id, licitacion_key, sent_at, score, source, subject, matched_terms) VALUES ${rows.join(', ')} ON CONFLICT (cliente_id, licitacion_key) DO NOTHING;`,\n    },\n  },\n];"
+        }
+      },
+      {
+        "id": "711d94d9-b7c6-4d1f-b7b1-f9fa8ce02006",
+        "name": "Registrar envios",
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.6,
+        "position": [
+          1660,
+          320
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "={{ $json.sql }}",
+          "options": {}
+        },
+        "credentials": {
+          "postgres": {
+            "id": "PgN8nLocal202605",
+            "name": "Local Postgres n8n database"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Horario diario": {
+        "main": [
+          [
+            {
+              "node": "Asegurar tablas",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ejecucion desde otro workflow": {
+        "main": [
+          [
+            {
+              "node": "Asegurar tablas",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Asegurar tablas": {
+        "main": [
+          [
+            {
+              "node": "Buscar oportunidades por cliente",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Buscar oportunidades por cliente": {
+        "main": [
+          [
+            {
+              "node": "Armar notificaciones",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Armar notificaciones": {
+        "main": [
+          [
+            {
+              "node": "Enviar notificacion",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Enviar notificacion": {
+        "main": [
+          [
+            {
+              "node": "Preparar registros de envio",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Preparar registros de envio": {
+        "main": [
+          [
+            {
+              "node": "Registrar envios",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "America/Asuncion",
+      "callerPolicy": "workflowsFromSameOwner"
+    },
+    "staticData": null,
+    "pinData": {},
+    "versionId": "b326f410-07bb-4c19-aa71-48afd0600001",
+    "triggerCount": 2,
+    "tags": []
+  }
+]

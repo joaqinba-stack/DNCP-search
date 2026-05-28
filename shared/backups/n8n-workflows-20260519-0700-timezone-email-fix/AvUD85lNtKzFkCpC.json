@@ -1,0 +1,314 @@
+{
+  "updatedAt": "2026-04-22T11:00:21.441Z",
+  "createdAt": "2026-04-22T03:17:20.129Z",
+  "id": "AvUD85lNtKzFkCpC",
+  "name": "telegram-force-licitaciones",
+  "description": "Recibe comandos por Telegram y ejecuta el detector, el newsletter o ambos workflows en secuencia.",
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "c31ff379-7f96-4619-96ad-37555fde3b3f",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        208
+      ],
+      "webhookId": "96bbe297-a256-4d25-a76e-01087f8c3525"
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "output": "={{ (() => { const text = (($json.message && $json.message.text) ? $json.message.text : \"\").trim().toLowerCase(); if (text.startsWith(\"/detector\")) return 0; if (text.startsWith(\"/newsletter\")) return 1; if (text.startsWith(\"/runall\")) return 2; return 3; })() }}"
+      },
+      "id": "8cd56c9a-1e60-4d25-87ee-4b61317a023e",
+      "name": "Route command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "ln0EkTeCjGp7fhig",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "09cb09b4-02dd-4b1e-a56d-d14781f8f807",
+      "name": "Ejecutar detector",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").first().json.message.chat.id }}",
+        "text": "Ejecucion forzada: detector lanzado.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7e8b6bf6-5c22-48cb-9e61-4b717f49ffb1",
+      "name": "Confirmar detector",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        48
+      ],
+      "webhookId": "4a3cd402-eaad-4698-b537-339f87d0ee4d"
+    },
+    {
+      "parameters": {
+        "workflowId": "FFqrF75kVhEDEEpZ",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2f49faf3-7470-4faa-9e35-77a8841aefba",
+      "name": "Ejecutar newsletter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").first().json.message.chat.id }}",
+        "text": "Ejecucion forzada: newsletter lanzado.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b54d2deb-71f7-414d-8b79-60b86fed7024",
+      "name": "Confirmar newsletter",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        160
+      ],
+      "webhookId": "7c969223-afac-4c39-8059-f22914c5b0a3"
+    },
+    {
+      "parameters": {
+        "workflowId": "ln0EkTeCjGp7fhig",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "ef64c0eb-c216-4eda-ac8a-c7b9aca6eec2",
+      "name": "Ejecutar detector desde runall",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "FFqrF75kVhEDEEpZ",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c45fd1eb-c223-4335-8ac6-cac29f27f179",
+      "name": "Ejecutar newsletter desde runall",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").first().json.message.chat.id }}",
+        "text": "Ejecucion forzada: detector y newsletter lanzados en secuencia.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "570e4980-a6ef-4ace-b8df-a59e4e88c9b0",
+      "name": "Confirmar runall",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1088,
+        288
+      ],
+      "webhookId": "c004311d-cf33-4d36-b855-6804375959a3"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").first().json.message.chat.id }}",
+        "text": "Comandos disponibles:\n/runall\n/detector\n/newsletter",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1fe74ce2-46ef-4e25-85a0-005be6503521",
+      "name": "Ayuda comandos",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        448
+      ],
+      "webhookId": "494b3715-034b-4378-8771-f346fce7de16"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route command": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar detector",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ejecutar newsletter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ejecutar detector desde runall",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ayuda comandos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar detector": {
+      "main": [
+        [
+          {
+            "node": "Confirmar detector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar newsletter": {
+      "main": [
+        [
+          {
+            "node": "Confirmar newsletter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar detector desde runall": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar newsletter desde runall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar newsletter desde runall": {
+      "main": [
+        [
+          {
+            "node": "Confirmar runall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed"
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": {},
+  "versionId": "1e40fb23-fc6f-4bb7-990d-957c1c85b4ee",
+  "activeVersionId": null,
+  "versionCounter": 3,
+  "triggerCount": 0,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-22T03:17:20.129Z",
+      "createdAt": "2026-04-22T03:17:20.129Z",
+      "role": "workflow:owner",
+      "workflowId": "AvUD85lNtKzFkCpC",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

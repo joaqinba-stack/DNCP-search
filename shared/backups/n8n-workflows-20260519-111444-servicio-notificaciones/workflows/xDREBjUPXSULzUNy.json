@@ -1,0 +1,145 @@
+{
+  "updatedAt": "2026-05-19T10:22:25.157Z",
+  "createdAt": "2026-04-22T10:59:27.604Z",
+  "id": "xDREBjUPXSULzUNy",
+  "name": "licitaciones-newsletter-webhook",
+  "description": "Expone webhook y horario diario 07:00 para ejecutar el newsletter interno de licitaciones.",
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "f9e28a5e-f146-4acc-a5d3-c7ca9e78d603",
+      "name": "Diario 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        260,
+        180
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "5731dee0-9635-44d6-b130-afb1a715ff7b",
+      "name": "Ejecutar newsletter interno",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "position": [
+        620,
+        260
+      ],
+      "parameters": {
+        "mode": "once",
+        "source": "database",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "operation": "call_workflow",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FFqrF75kVhEDEEpZ"
+        },
+        "workflowInputs": {
+          "value": null,
+          "mappingMode": "defineBelow"
+        }
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "49f68bd0-4dbd-4a21-8668-162c42b25867",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        260,
+        340
+      ],
+      "webhookId": "2ed34331-c474-4433-96dd-c9cef1e3f48e",
+      "parameters": {
+        "path": "licitaciones-newsletter",
+        "options": {
+          "responseData": "Workflow got started."
+        },
+        "httpMethod": "GET",
+        "responseMode": "onReceived",
+        "authentication": "none"
+      },
+      "typeVersion": 2.1
+    }
+  ],
+  "connections": {
+    "Diario 07:00": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar newsletter interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar newsletter interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Asuncion",
+    "availableInMCP": true,
+    "executionOrder": "v1"
+  },
+  "staticData": {
+    "node:Diario 07:00": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "dc609cfc-bcdb-436c-b7e5-8cbd40bc4189",
+  "activeVersionId": null,
+  "versionCounter": 16,
+  "triggerCount": 2,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-22T10:59:27.604Z",
+      "createdAt": "2026-04-22T10:59:27.604Z",
+      "role": "workflow:owner",
+      "workflowId": "xDREBjUPXSULzUNy",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "licitaciones-newsletter-webhook",
+    "description": "Expone webhook y horario diario 07:00 para ejecutar el newsletter interno de licitaciones."
+  }
+}

@@ -1,0 +1,753 @@
+{
+  "updatedAt": "2026-04-28T20:28:37.779Z",
+  "createdAt": "2026-04-28T13:59:34.293Z",
+  "id": "lA0llamaAnalisis1",
+  "name": "licitaciones-analisis-ollama",
+  "description": "Analiza llamados enviados por correo con pliego electronico contra la experiencia cargada de la empresa, usando Ollama, y envia el analisis por email. Importado inactivo para revision antes de ejecutar.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0a7c7a56-f614-4f35-b0a9-b5f70cf19001",
+      "name": "Ejecutar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "empresa_experiencia"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "activa",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "9e6260ce-87d8-42df-894c-d15b88bc8e14",
+      "name": "Obtener experiencia empresa",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_pending"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sent_at",
+              "condition": "isNotEmpty"
+            },
+            {
+              "keyName": "analisis_sent_at",
+              "condition": "isEmpty"
+            },
+            {
+              "keyName": "pliego_electronico",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "fecha_entrega_oferta",
+        "orderByDirection": "ASC"
+      },
+      "id": "5a916880-c93d-4a2c-8dc0-f31e72f14828",
+      "name": "Obtener llamados enviados con pliego",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const licitaciones = $('Obtener llamados enviados con pliego').all().map((item) => item.json);\nconst experiencia = $('Obtener experiencia empresa').all()\n  .map((item) => item.json)\n  .filter((row) => row && Object.keys(row).length > 0 && (row.activa === true || row.activa === 'true' || row.activa === 1));\n\nif (licitaciones.length === 0) {\n  return [];\n}\n\nconst compactRows = licitaciones.map((row) => ({\n  nro_licitacion: row.nro_licitacion,\n  nombre_licitacion: row.nombre_licitacion,\n  convocante: row.convocante,\n  fecha_entrega_oferta: row.fecha_entrega_oferta,\n  matched_profile: row.matched_profile,\n  reason: row.reason,\n  pliego_url: row.pliego_url,\n  pliego_texto: String(row.pliego_texto ?? '').slice(0, 12000),\n}));\n\nconst experienciaCompacta = experiencia.map((row) => ({\n  titulo: row.titulo,\n  area: row.area,\n  descripcion: row.descripcion,\n  anios: row.anios,\n  cliente: row.cliente,\n  evidencia_url: row.evidencia_url,\n}));\n\nconst prompt = `Analiza licitaciones publicas de Paraguay para decidir si la empresa deberia participar.\n\nUsa solamente la informacion provista. Si faltan datos del pliego, dilo explicitamente y baja la confianza.\n\nEn cada llamado revisa especialmente:\n1. Requisitos de participacion.\n2. Criterios de evaluacion.\n3. Capacidad tecnica requerida.\n4. Experiencia requerida.\n5. Comparacion contra la experiencia de la empresa.\n\nDevuelve UN JSON valido, sin markdown, con esta estructura:\n{\n  \"resumen_general\": \"texto breve\",\n  \"llamados\": [\n    {\n      \"nro_licitacion\": \"...\",\n      \"nombre_licitacion\": \"...\",\n      \"convocante\": \"...\",\n      \"pliego_electronico\": true,\n      \"requisitos_participacion\": [\"...\"],\n      \"criterios_evaluacion\": [\"...\"],\n      \"capacidad_tecnica_requerida\": [\"...\"],\n      \"experiencia_requerida\": [\"...\"],\n      \"experiencia_empresa_relevante\": [\"...\"],\n      \"brechas\": [\"...\"],\n      \"riesgos\": [\"...\"],\n      \"recomendacion\": \"participar | revisar | no_participar\",\n      \"score_compatibilidad\": 0,\n      \"confianza\": \"alta | media | baja\",\n      \"acciones_sugeridas\": [\"...\"]\n    }\n  ]\n}\n\nExperiencia cargada de la empresa:\n${JSON.stringify(experienciaCompacta, null, 2)}\n\nLlamados enviados por correo con pliego electronico:\n${JSON.stringify(compactRows, null, 2)}`;\n\nreturn [{ json: { prompt, licitaciones: compactRows, experiencia_count: experienciaCompacta.length } }];"
+      },
+      "id": "b95c9e89-efdf-4b02-bd13-586d9b15a0a0",
+      "name": "Preparar prompt comparativo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gemma4:latest"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "options": {
+          "system": "Sos un analista senior de licitaciones paraguayas. Tu tarea es comparar requisitos de participacion, criterios de evaluacion, capacidad tecnica y experiencia requerida contra la experiencia real de la empresa. Responde solo JSON valido.",
+          "temperature": 0.2,
+          "num_predict": 4096,
+          "num_ctx": 12000,
+          "format": "json"
+        }
+      },
+      "id": "be2120fb-058d-4489-9cc2-08198ab8bf1e",
+      "name": "Analizar con Ollama",
+      "type": "@n8n/n8n-nodes-langchain.ollama",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "xHuYe0MDGOs9IpBW",
+          "name": "Local Ollama service"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sourceRows = $('Preparar prompt comparativo').first().json.licitaciones ?? [];\nconst raw = $json.content ?? '';\nlet parsed;\ntry {\n  parsed = JSON.parse(raw);\n} catch (error) {\n  parsed = { resumen_general: 'Ollama no devolvio JSON valido. Revisar salida cruda.', llamados: [], raw };\n}\n\nconst escapeHtml = (value) => String(value ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\\\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst llamados = Array.isArray(parsed.llamados) ? parsed.llamados : [];\nconst byNro = new Map(llamados.map((row) => [String(row.nro_licitacion ?? ''), row]));\n\nconst renderList = (items) => {\n  const values = Array.isArray(items) ? items : (items ? [items] : []);\n  if (values.length === 0) return '<em>Sin datos</em>';\n  return `<ul>${values.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;\n};\n\nconst cards = sourceRows.map((src) => {\n  const item = byNro.get(String(src.nro_licitacion ?? '')) ?? {};\n  const score = item.score_compatibilidad ?? '';\n  return `\n    <tr>\n      <td style=\"padding:16px;border-bottom:1px solid #dbe4f0;\">\n        <h2 style=\"margin:0 0 6px;font-size:18px;color:#0f172a;\">${escapeHtml(src.nro_licitacion)} - ${escapeHtml(src.nombre_licitacion)}</h2>\n        <p style=\"margin:0 0 10px;color:#475569;\"><strong>Convocante:</strong> ${escapeHtml(src.convocante)} | <strong>Entrega:</strong> ${escapeHtml(src.fecha_entrega_oferta)} | <strong>Score:</strong> ${escapeHtml(score)} | <strong>Recomendacion:</strong> ${escapeHtml(item.recomendacion)}</p>\n        <p style=\"margin:0 0 10px;\"><strong>Pliego:</strong> ${src.pliego_url ? `<a href=\"${escapeHtml(src.pliego_url)}\">${escapeHtml(src.pliego_url)}</a>` : 'sin URL cargada'}</p>\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Requisitos de participacion</h3>${renderList(item.requisitos_participacion)}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Criterios de evaluacion</h3>${renderList(item.criterios_evaluacion)}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Capacidad tecnica requerida</h3>${renderList(item.capacidad_tecnica_requerida)}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Experiencia requerida</h3>${renderList(item.experiencia_requerida)}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Experiencia de la empresa relevante</h3>${renderList(item.experiencia_empresa_relevante)}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Brechas y riesgos</h3>${renderList([...(item.brechas ?? []), ...(item.riesgos ?? [])])}\n        <h3 style=\"font-size:14px;margin:12px 0 4px;\">Acciones sugeridas</h3>${renderList(item.acciones_sugeridas)}\n      </td>\n    </tr>`;\n}).join('');\n\nconst dateStamp = new Date().toISOString().slice(0, 10);\nconst html = `<!DOCTYPE html><html lang=\"es\"><body style=\"margin:0;padding:24px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;\"><table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:980px;margin:0 auto;background:#fff;border:1px solid #dbe4f0;border-radius:12px;overflow:hidden;\"><tr><td style=\"padding:24px 28px;background:#0f172a;color:#fff;\"><h1 style=\"margin:0;font-size:22px;\">Analisis comparativo de licitaciones</h1><p style=\"margin:8px 0 0;font-size:14px;opacity:0.88;\">Fecha: ${escapeHtml(dateStamp)} | Cantidad: ${sourceRows.length}</p></td></tr><tr><td style=\"padding:20px 28px;border-bottom:1px solid #dbe4f0;\"><strong>Resumen general:</strong><br>${escapeHtml(parsed.resumen_general ?? '')}</td></tr>${cards}</table></body></html>`;\n\nconst text = [\n  `Analisis comparativo de licitaciones - ${dateStamp}`,\n  `Cantidad: ${sourceRows.length}`,\n  '',\n  `Resumen general: ${parsed.resumen_general ?? ''}`,\n  '',\n  raw,\n].join('\\n');\n\nreturn [{\n  json: {\n    subject: `Analisis comparativo de licitaciones - ${dateStamp} (${sourceRows.length})`,\n    html,\n    text,\n    parsed,\n    raw,\n  },\n}];"
+      },
+      "id": "d383e6ac-18e6-4dc5-af7b-2e86ed7ae84a",
+      "name": "Construir correo de analisis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "JOAQINBA@GMAIL.COM",
+        "toEmail": "licitaciones@comtel.com.py, ursina.escobar@comtel.com.py",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bb315202-0ce0-4727-8a18-9e798f6467ff",
+      "name": "Enviar analisis por correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        0
+      ],
+      "webhookId": "f9aac99c-e2a2-4aab-ab1f-3f843fdcbaf9",
+      "credentials": {
+        "smtp": {
+          "id": "F0YJutSoRjV4CcgI",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sourceRows = $('Preparar prompt comparativo').first().json.licitaciones ?? [];\nconst parsed = $('Construir correo de analisis').first().json.parsed ?? {};\nconst raw = $('Construir correo de analisis').first().json.raw ?? '';\nconst called = Array.isArray(parsed.llamados) ? parsed.llamados : [];\nconst byNro = new Map(called.map((row) => [String(row.nro_licitacion ?? ''), row]));\nconst sentAt = new Date().toISOString();\n\nreturn sourceRows.map((src) => {\n  const item = byNro.get(String(src.nro_licitacion ?? '')) ?? {};\n  const score = Number(item.score_compatibilidad ?? 0);\n  return {\n    json: {\n      nro_licitacion: src.nro_licitacion,\n      analisis_sent_at: sentAt,\n      analisis_resultado: JSON.stringify(item && Object.keys(item).length ? item : { raw }).slice(0, 60000),\n      analisis_score: Number.isFinite(score) ? score : 0,\n    },\n  };\n});"
+      },
+      "id": "6912dabd-5d02-4b32-92bc-9764804d4810",
+      "name": "Preparar marca de analisis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_pending"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "analisis_sent_at": "={{ $json.analisis_sent_at }}",
+            "analisis_resultado": "={{ $json.analisis_resultado }}",
+            "analisis_score": "={{ $json.analisis_score }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "fb9b8c7d-e92c-49c0-a99d-4463bc249d0b",
+      "name": "Marcar analisis enviado",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "91f98092-3d43-4985-b9aa-965460fd7d1f",
+              "name": "csv_url",
+              "value": "https://www.contrataciones.gov.py/buscador/licitaciones.csv?nro_nombre_licitacion=&etapas_licitacion%5B0%5D=CONV&fecha_desde=&fecha_hasta=&tipo_fecha=&convocante_tipo=&convocante_nombre_codigo=&codigo_contratacion=&catalogo%5Bcodigos_catalogo_n4%5D=&catalogo%5Bcodigos_catalogo_n4_label%5D=&page=&order=&convocante_codigos=&convocante_tipo_codigo=&unidad_contratacion_codigo=",
+              "type": "string"
+            },
+            {
+              "id": "fce0e186-b61e-41d8-b01d-fcce037079eb",
+              "name": "company_profile",
+              "value": "Empresa dedicada a la venta e implementacion de soluciones de tecnologia para sector publico y privado.\n\nInteres principal:\nhardware informatico, servidores, storage, networking, switches, routers, firewall, ciberseguridad, licencias de software, virtualizacion, backup, cableado estructurado, CCTV, impresoras, computadoras, notebooks, perifericos, data center, mantenimiento tecnologico, soporte TI, mesa de ayuda, monitoreo, infraestructura tecnologica.\n\nTambien es de interes:\ninstalacion, configuracion, puesta en marcha, soporte, mantenimiento preventivo y correctivo, renovacion de licencias, servicios administrados, consultoria tecnica en tecnologia.\n\nNo es de interes:\nobras civiles, combustible, alimentos, limpieza, seguros, papeleria, muebles, vehiculos, uniformes, consultoria contable, consultoria juridica, construccion general, alquiler de maquinaria no tecnologica.\n\nSi el nombre es ambiguo y no sugiere claramente tecnologia, considerar que no es relevante.\n",
+              "type": "string"
+            },
+            {
+              "id": "6324b47d-cfb0-4764-8532-5ba1a1304ce8",
+              "name": "ollama_endpoint",
+              "value": "http://ollama:11434/api/generate",
+              "type": "string"
+            },
+            {
+              "id": "c312f40f-fc61-4d9e-86ec-5323d701dafd",
+              "name": "ollama_model",
+              "value": "gemma4:e4b",
+              "type": "string"
+            },
+            {
+              "id": "4fc174ec-d488-4fdb-b042-11d2c3ea6115",
+              "name": "ollama_instruction",
+              "value": "Sos un analista comercial B2B. Evalua si el nombre de una licitacion puede interesarle a la empresa objetivo. Usa solamente el nombre de la licitacion y el perfil de empresa. No inventes datos adicionales. Responde solo JSON valido con este esquema exacto: {\"is_relevant\": boolean, \"reason\": string, \"matched_profile\": string}. reason debe ser breve. matched_profile debe resumir el encaje o decir \"sin encaje claro\".",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8bd6f1ce-cd06-4cf9-b93e-33a395240e14",
+      "name": "Detector Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        32,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_seen"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        }
+      },
+      "id": "84255fc8-2bd5-4467-badc-eb4c4384eb2b",
+      "name": "Solo nuevos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        336,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"Detector Config\").first().json[\"ollama_endpoint\"] }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "={{ $(\"Detector Config\").first().json[\"ollama_model\"] }}"
+            },
+            {
+              "name": "stream",
+              "value": "={{ false }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "prompt",
+              "value": "={{ $(\"Detector Config\").first().json[\"ollama_instruction\"] + \"\\n\\nPerfil de empresa objetivo:\\n\" + $(\"Detector Config\").first().json[\"company_profile\"] + \"\\n\\nNombre de la licitacion:\\n\" + $json[\"nombre_licitacion\"] }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 4,
+              "batchInterval": 0
+            }
+          },
+          "timeout": 600000
+        }
+      },
+      "id": "b461f373-74ed-4492-a7ca-c73a56c64f4a",
+      "name": "Clasificar con Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        720,
+        368
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const original = $('Solo nuevos').item.json;\nconst payload = $json ?? {};\nconst rawDecision = typeof payload.response === 'string'\n  ? payload.response\n  : typeof payload.body?.response === 'string'\n    ? payload.body.response\n    : typeof payload.data?.response === 'string'\n      ? payload.data.response\n      : '';\n\nif (!rawDecision) {\n  throw new Error('Ollama no devolvio el campo response.');\n}\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawDecision);\n} catch (error) {\n  throw new Error(`La respuesta de Ollama no es JSON valido: ${rawDecision}`);\n}\n\nif (typeof parsed.is_relevant !== 'boolean') {\n  throw new Error('La respuesta de Ollama debe incluir is_relevant como boolean.');\n}\n\nreturn {\n  json: {\n    nro_licitacion: original.nro_licitacion,\n    nombre_licitacion: original.nombre_licitacion,\n    convocante: original.convocante,\n    fecha_entrega_oferta: original.fecha_entrega_oferta,\n    first_seen_at: original.first_seen_at,\n    is_relevant: parsed.is_relevant,\n    relevance_status: parsed.is_relevant ? 'relevant' : 'not_relevant',\n    reason: typeof parsed.reason === 'string' ? parsed.reason.trim() : '',\n    matched_profile: typeof parsed.matched_profile === 'string' ? parsed.matched_profile.trim() : 'sin encaje claro',\n  },\n};"
+      },
+      "id": "13908d53-9f84-48b6-8ae6-fc0dc02a64f4",
+      "name": "Parsear decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_seen"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nro_licitacion": "={{ $json.nro_licitacion }}",
+            "nombre_licitacion": "={{ $json.nombre_licitacion }}",
+            "convocante": "={{ $json.convocante }}",
+            "fecha_entrega_oferta": "={{ $json.fecha_entrega_oferta }}",
+            "first_seen_at": "={{ $json.first_seen_at }}",
+            "relevance_status": "={{ $json.relevance_status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "6a6fdb4f-a6d9-433b-8aad-f8968700b78b",
+      "name": "Registrar visto",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "15c5d4c4-f7da-4040-93ef-e82eec29f104",
+              "leftValue": "={{ $json.relevance_status }}",
+              "rightValue": "relevant",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e75de5c2-5275-4b7b-b6aa-b9fac542808b",
+      "name": "Es relevante",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1408,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_pending"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "nro_licitacion",
+              "keyValue": "={{ $json.nro_licitacion }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nro_licitacion": "={{ $json.nro_licitacion }}",
+            "nombre_licitacion": "={{ $json.nombre_licitacion }}",
+            "convocante": "={{ $json.convocante }}",
+            "fecha_entrega_oferta": "={{ $json.fecha_entrega_oferta }}",
+            "first_seen_at": "={{ $json.first_seen_at }}",
+            "reason": "={{ $json.reason }}",
+            "matched_profile": "={{ $json.matched_profile }}",
+            "sent_at": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "nro_licitacion",
+              "displayName": "nro_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "nombre_licitacion",
+              "displayName": "nombre_licitacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "convocante",
+              "displayName": "convocante",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fecha_entrega_oferta",
+              "displayName": "fecha_entrega_oferta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "matched_profile",
+              "displayName": "matched_profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7c9fbc30-12bd-4686-b8e1-a1dd2854288b",
+      "name": "Guardar pendiente",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        288
+      ]
+    }
+  ],
+  "connections": {
+    "Ejecutar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Obtener experiencia empresa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener experiencia empresa": {
+      "main": [
+        [
+          {
+            "node": "Obtener llamados enviados con pliego",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener llamados enviados con pliego": {
+      "main": [
+        [
+          {
+            "node": "Preparar prompt comparativo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar prompt comparativo": {
+      "main": [
+        [
+          {
+            "node": "Analizar con Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizar con Ollama": {
+      "main": [
+        [
+          {
+            "node": "Construir correo de analisis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construir correo de analisis": {
+      "main": [
+        [
+          {
+            "node": "Enviar analisis por correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar analisis por correo": {
+      "main": [
+        [
+          {
+            "node": "Preparar marca de analisis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar marca de analisis": {
+      "main": [
+        [
+          {
+            "node": "Marcar analisis enviado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detector Config": {
+      "main": [
+        [
+          {
+            "node": "Solo nuevos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo nuevos": {
+      "main": [
+        [
+          {
+            "node": "Clasificar con Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar con Ollama": {
+      "main": [
+        [
+          {
+            "node": "Parsear decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear decision": {
+      "main": [
+        [
+          {
+            "node": "Registrar visto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar visto": {
+      "main": [
+        [
+          {
+            "node": "Es relevante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es relevante": {
+      "main": [
+        [
+          {
+            "node": "Guardar pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "versionId": "1c2a20cd-21b9-4c94-b87c-3adf14c0afef",
+  "activeVersionId": null,
+  "versionCounter": 13,
+  "triggerCount": 0,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-28T13:59:34.293Z",
+      "createdAt": "2026-04-28T13:59:34.293Z",
+      "role": "workflow:owner",
+      "workflowId": "lA0llamaAnalisis1",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

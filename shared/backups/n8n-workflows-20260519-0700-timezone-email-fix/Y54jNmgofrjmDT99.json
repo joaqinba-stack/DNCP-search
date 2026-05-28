@@ -1,0 +1,79 @@
+{
+  "updatedAt": "2026-04-21T05:49:28.091Z",
+  "createdAt": "2026-04-21T04:57:18.954Z",
+  "id": "Y54jNmgofrjmDT99",
+  "name": "DIAGNOSTICO DE ERRORES IA",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "23a4300f-f5af-4f8b-9d74-9ad3253609ae",
+      "name": "Error Trigger",
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "executeOnce": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{{\n  \"workflowName\": \"{{$json.workflow.name}}\",\n  \"nodeName\": \"{{$json.execution.lastNodeExecuted}}\",\n  \"nodeType\": \"{{$json.execution.error.node.name}}\",\n  \"errorMessage\": \"{{$json.execution.error.message}}\",\n  \"stack\": \"{{$json.execution.error.stack}}\",\n  \"executionId\": \"{{$json.execution.id}}\",\n  \"timestamp\": \"{{$now}}\",\n  \"goal\": \"Analizar la causa raíz y proponer corrección\"\n}",
+        "includeOtherFields": true,
+        "include": "selected",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        -64
+      ],
+      "id": "e82b07c4-98e5-4f5b-976b-4175606e7c83",
+      "name": "Edit Fields"
+    }
+  ],
+  "connections": {},
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "versionId": "26faff86-8620-41ec-9027-5b35f2be3d8e",
+  "activeVersionId": null,
+  "versionCounter": 17,
+  "triggerCount": 0,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-21T04:57:18.954Z",
+      "createdAt": "2026-04-21T04:57:18.954Z",
+      "role": "workflow:owner",
+      "workflowId": "Y54jNmgofrjmDT99",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

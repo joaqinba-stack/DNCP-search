@@ -1,0 +1,192 @@
+{
+  "updatedAt": "2026-04-22T02:01:13.693Z",
+  "createdAt": "2026-04-22T01:58:38.762Z",
+  "id": "UEpYtkdjqHsPS5jM",
+  "name": "seed-pending-newsletter",
+  "description": "Inserta una licitacion de prueba en licitaciones_pending para validar el workflow de newsletter.",
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "dc0de9dc-a294-4a97-ba33-867b1a305309",
+      "name": "Start",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "32e79fc6-0715-4ae3-954c-f72c1022b32f",
+      "name": "Seed Pending",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "nro",
+              "name": "nro_licitacion",
+              "value": "TEST-NEWSLETTER-20260421-001",
+              "type": "string"
+            },
+            {
+              "id": "nombre",
+              "name": "nombre_licitacion",
+              "value": "ADQUISICION DE FIREWALLS Y SWITCHES PARA SEGURIDAD PERIMETRAL",
+              "type": "string"
+            },
+            {
+              "id": "convocante",
+              "name": "convocante",
+              "value": "Municipalidad de Test",
+              "type": "string"
+            },
+            {
+              "id": "fecha",
+              "name": "fecha_entrega_oferta",
+              "value": "2026-04-22 09:00:00",
+              "type": "string"
+            },
+            {
+              "id": "first_seen",
+              "name": "first_seen_at",
+              "value": "2026-04-22T01:57:00.000Z",
+              "type": "string"
+            },
+            {
+              "id": "reason",
+              "name": "reason",
+              "value": "Prueba de newsletter end-to-end",
+              "type": "string"
+            },
+            {
+              "id": "matched",
+              "name": "matched_profile",
+              "value": "ciberseguridad",
+              "type": "string"
+            },
+            {
+              "id": "sent",
+              "name": "sent_at",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4faa59d7-b63e-472f-8db7-b023cca90091",
+      "name": "Insert Pending",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        840,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "licitaciones_pending"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nro_licitacion": "={{ $json.nro_licitacion }}",
+            "nombre_licitacion": "={{ $json.nombre_licitacion }}",
+            "convocante": "={{ $json.convocante }}",
+            "fecha_entrega_oferta": "={{ $json.fecha_entrega_oferta }}",
+            "first_seen_at": "={{ $json.first_seen_at }}",
+            "reason": "={{ $json.reason }}",
+            "matched_profile": "={{ $json.matched_profile }}",
+            "sent_at": "={{ $json.sent_at }}"
+          }
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Seed Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seed Pending": {
+      "main": [
+        [
+          {
+            "node": "Insert Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "7d284f0e-1ca7-45f0-8b11-eeee5b3219c4",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-22T01:58:38.762Z",
+      "createdAt": "2026-04-22T01:58:38.762Z",
+      "role": "workflow:owner",
+      "workflowId": "UEpYtkdjqHsPS5jM",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

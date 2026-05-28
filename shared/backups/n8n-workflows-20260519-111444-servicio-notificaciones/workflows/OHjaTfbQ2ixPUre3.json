@@ -1,0 +1,148 @@
+{
+  "updatedAt": "2026-04-27T03:48:00.791Z",
+  "createdAt": "2026-04-22T10:59:27.701Z",
+  "id": "OHjaTfbQ2ixPUre3",
+  "name": "licitaciones-runall-webhook",
+  "description": "Expone un webhook para ejecutar detector y newsletter internos en secuencia.",
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "48c61428-20da-4f64-88a8-21659fedf867",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        260
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "licitaciones-runall",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "Runall started."
+        }
+      },
+      "webhookId": "b594cef6-8b9a-42e6-8e93-45cef2f68f74"
+    },
+    {
+      "id": "e440396e-d214-4d17-a5b4-a1b8b3443a84",
+      "name": "Ejecutar detector interno",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        620,
+        260
+      ],
+      "parameters": {
+        "operation": "call_workflow",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ln0EkTeCjGp7fhig"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": null
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e6d97df9-7d9c-4f11-9eb5-ad3973b857cb",
+      "name": "Ejecutar newsletter interno",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        980,
+        260
+      ],
+      "parameters": {
+        "operation": "call_workflow",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "FFqrF75kVhEDEEpZ"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": null
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar detector interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar detector interno": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar newsletter interno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "4f923100-9a2a-43a4-b813-0c425142d29e",
+  "activeVersionId": null,
+  "versionCounter": 14,
+  "triggerCount": 1,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-22T10:59:27.701Z",
+      "createdAt": "2026-04-22T10:59:27.701Z",
+      "role": "workflow:owner",
+      "workflowId": "OHjaTfbQ2ixPUre3",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

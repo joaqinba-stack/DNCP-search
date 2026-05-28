@@ -1,0 +1,229 @@
+{
+  "updatedAt": "2026-04-23T05:06:24.540Z",
+  "createdAt": "2026-04-23T05:04:19.357Z",
+  "id": "0Hxjrt4Etixo07Gc",
+  "name": "PLA_intelligence_backfill_fingerprints",
+  "description": "Seeds csv_rows_target_fingerprints from existing rows in csv_rows_target so incremental daily loads do not duplicate historical data.",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "c9acdddc-6393-4818-b612-24ca3126c867",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "id": "5d0ca3a5-f560-4a45-aeb6-5e020e54e909",
+      "name": "Read Existing Target Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "5NYsj72LyTsgAbut"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "4ed65dc1-a919-4959-980a-5c6dd0cf460e",
+      "name": "Build Fingerprint Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "\nconst targetColumns = [\n  'planificacion_slug',\n  'convocatoria_slug',\n  'adjudicacion_slug',\n  'convenio_slug',\n  'precalificacion_slug',\n  'nro_licitacion',\n  'nombre_licitacion',\n  'convocante_slug',\n  'convocante_codigo',\n  'convocante',\n  'categoria_id',\n  'categoria_codigo',\n  'categoria',\n  'tipo_procedimiento_id',\n  'tipo_procedimiento_codigo',\n  'tipo_procedimiento',\n  'etapa_licitacion_raw',\n  'etapa_licitacion',\n  'fecha_estimada',\n  'fecha_entrega_oferta',\n  'tipo_licitacion',\n  'monto_total',\n  'modificado',\n];\n\nconst toCanonicalRow = (sourceRow) => {\n  const canonicalRow = {};\n\n  for (const columnName of targetColumns) {\n    canonicalRow[columnName] = String(sourceRow?.[columnName] ?? '');\n  }\n\n  return canonicalRow;\n};\n\nconst toFingerprint = (canonicalRow) => {\n  const payload = JSON.stringify(canonicalRow);\n  let hashA = 2166136261;\n  let hashB = 5381;\n\n  for (let index = 0; index < payload.length; index += 1) {\n    const codePoint = payload.charCodeAt(index);\n    hashA ^= codePoint;\n    hashA = Math.imul(hashA, 16777619);\n    hashB = ((hashB << 5) + hashB + codePoint) >>> 0;\n  }\n\n  return String((hashA >>> 0).toString(16).padStart(8, '0')) + String((hashB >>> 0).toString(16).padStart(8, '0'));\n};\n\nconst seenAt = new Date().toISOString();\nconst emittedFingerprints = new Set();\nconst outputItems = [];\n\nfor (const inputItem of $input.all()) {\n  const canonicalRow = toCanonicalRow(inputItem.json ?? {});\n  const rowFingerprint = toFingerprint(canonicalRow);\n\n  if (emittedFingerprints.has(rowFingerprint)) {\n    continue;\n  }\n\n  emittedFingerprints.add(rowFingerprint);\n  outputItems.push({\n    json: {\n      row_fingerprint: rowFingerprint,\n      source_url: '',\n      seen_at: seenAt,\n    },\n  });\n}\n\nreturn outputItems;\n"
+      }
+    },
+    {
+      "id": "750642df-f37b-4cfd-9d17-c0f03a61b480",
+      "name": "Keep Missing Fingerprints",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QzgbWM4BlAC2EEzJ"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "row_fingerprint",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_fingerprint }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1396c27f-858a-4157-953b-52f63856973f",
+      "name": "Insert Missing Fingerprints",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QzgbWM4BlAC2EEzJ"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "row_fingerprint",
+              "displayName": "row_fingerprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source_url",
+              "displayName": "source_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "seen_at",
+              "displayName": "seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Target Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Target Rows": {
+      "main": [
+        [
+          {
+            "node": "Build Fingerprint Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Fingerprint Rows": {
+      "main": [
+        [
+          {
+            "node": "Keep Missing Fingerprints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Missing Fingerprints": {
+      "main": [
+        [
+          {
+            "node": "Insert Missing Fingerprints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "meta": {
+    "aiBuilderAssisted": true
+  },
+  "pinData": null,
+  "versionId": "52a67be8-a89c-485a-ab2e-32b0fcc8f0e7",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-04-23T05:04:19.357Z",
+      "createdAt": "2026-04-23T05:04:19.357Z",
+      "role": "workflow:owner",
+      "workflowId": "0Hxjrt4Etixo07Gc",
+      "projectId": "RkJt0bvKoM7qiHZ9",
+      "project": {
+        "updatedAt": "2026-05-11T20:48:07.188Z",
+        "createdAt": "2026-04-20T22:24:40.184Z",
+        "id": "RkJt0bvKoM7qiHZ9",
+        "name": "Admin n8n <admin@n8n.local>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "creatorId": "73484c17-9011-41c8-bb0e-fc56df8f136f"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}
